@@ -320,7 +320,7 @@ git branch --set-upstream-to=<remote>/<branch> master
   - Template support: `?template={id}` to pre-select a template
 - `POST /tasks/{id}/{action}` with action in `{start,stop,done,remove,log,note}`; field `note` is required for `note` and optional for `done`
 - `GET /tasks/{id}/open` (display URLs extracted from task summary/notes)
-- `/tasks/action` (form UI), `POST /tasks/submit`
+- `POST /tasks/submit` (task action by ID)
 - `POST /tasks/batch` (batch actions for selected IDs)
 - `/music/proxy?url=…` (server-side audio proxy with referer passthrough)
 - `/music/active` (GET station of a running task, 204 if there is none)

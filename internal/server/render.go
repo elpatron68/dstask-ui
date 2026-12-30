@@ -20,7 +20,7 @@ func (s *Server) renderListHTML(w http.ResponseWriter, r *http.Request, title st
 	t := template.Must(s.layoutTpl.Clone())
 	_, _ = t.New("content").Parse(`
 <h2>{{.Title}}</h2>
-{{if .Ok}}<div style="background:#d4edda;border:1px solid #c3e6cb;color:#155724;padding:8px;margin-bottom:8px;">Action successful</div>{{end}}
+{{if .Ok}}<div style="background:var(--green);border:1px solid var(--greenline);color:var(--greenfg);padding:8px;margin-bottom:8px;">Action successful</div>{{end}}
 <form method="get" style="margin-bottom:8px">
   <input type="hidden" name="html" value="1"/>
   <input name="q" value="{{.Q}}" placeholder="Filter: +tag project:foo text" style="width:60%" />
@@ -218,7 +218,7 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
   update();
 })();
 </script>
-{{if .FilterError}}<div role="alert" style="background:#fee2e2;border:1px solid #fca5a5;color:#991b1b;padding:8px;margin-bottom:8px;">{{.FilterError}}</div>
+{{if .FilterError}}<div role="alert" style="background:var(--red);border:1px solid var(--redline);color:var(--redfg);padding:8px;margin-bottom:8px;">{{.FilterError}}</div>
 {{else if not .Rows}}<p>No matching tasks.</p>{{end}}
 <table border="1" cellpadding="4" cellspacing="0">
   <thead><tr>
@@ -272,14 +272,6 @@ function askNote(form, label){
   form.note.value = n;
   return true;
 }
-// Keep at most one action menu open, and close it with a click elsewhere or Escape
-(function(){
-  function closeMenus(except){
-    document.querySelectorAll('details.menu[open]').forEach(function(d){ if (d !== except) { d.open = false; } });
-  }
-  document.addEventListener('click', function(e){ closeMenus(e.target.closest('details.menu')); });
-  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') { closeMenus(null); } });
-})();
 </script>
 {{if not .Resolved}}<form id="batchForm" method="post" action="/tasks/batch" style="margin-top:8px;" onsubmit="var action = this.action.value; if ((action === 'remove' || action === 'done') && !confirm('Are you sure you want to ' + action + ' the selected tasks?')) { return false; }">
   <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"/>
@@ -296,7 +288,7 @@ function askNote(form, label){
   <button type="submit" style="margin-left:8px;">Apply</button>
 </form>{{end}}
 {{if .Pagination}}
-<div style="margin-top:12px;padding:8px;border-top:1px solid #d0d7de;">
+<div style="margin-top:12px;padding:8px;border-top:1px solid var(--border);">
   <span>Showing {{.Pagination.CurrentPage}} of {{.Pagination.TotalPages}} pages ({{.Pagination.TotalRows}} total tasks)</span>
   {{if .Pagination.HasPrev}}
     <a href="{{.Pagination.FirstURL}}" style="margin-left:8px;">« First</a>

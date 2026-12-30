@@ -194,3 +194,38 @@ func TestDstask_Lists(t *testing.T) {
 		}
 	}
 }
+
+func TestDstask_NewTaskPriorityAndNotes(t *testing.T) {
+	_, post, run := newDstaskServer(t)
+	post("/tasks", url.Values{"summary": {"TaskA"}, "priority": {"P1"}, "tags": {"work"}, "notes": {"2 lines\r\n- +tag project:x P0 / template:1"}})
+	post("/tasks", url.Values{"summary": {"TaskB"}, "priority": {"done"}, "notes": {" "}})
+	post("/tasks", url.Values{"summary": {"TaskC"}, "notes": {"1"}})
+
+	for id, want := range map[string][2]string{
+		"1": {"P1", "2 lines\n- +tag project:x P0 / template:1"},
+		"2": {"P2", ""},
+		"3": {"P2", "1"},
+	} {
+		task := findByID(run(id), id)
+		if task == nil || str(task["priority"]) != want[0] || strings.TrimSpace(str(task["notes"])) != want[1] || str(task["project"]) != "" {
+			t.Errorf("task %s: want %v, got %v", id, want, task)
+		}
+	}
+	if tags := taskTags(findByID(run("1"), "1")); !reflect.DeepEqual(tags, []string{"work"}) {
+		t.Errorf("tags %v", tags)
+	}
+}
+
+func TestDstask_NewTaskFromTemplate(t *testing.T) {
+	_, post, run := newDstaskServer(t)
+	run("template", "Tpl", "P3", "/", "tplnote")
+	post("/tasks", url.Values{"summary": {"TaskA"}, "template": {"1"}, "notes": {"own"}})
+	post("/tasks", url.Values{"summary": {"TaskB"}, "template": {"1"}, "priority": {"P0"}})
+	a, b := findByID(run("2"), "2"), findByID(run("3"), "3")
+	if str(a["priority"]) != "P3" || !strings.Contains(str(a["notes"]), "own") {
+		t.Errorf("unexpected task: %v", a)
+	}
+	if str(b["priority"]) != "P0" || !strings.Contains(str(b["notes"]), "tplnote") {
+		t.Errorf("unexpected task: %v", b)
+	}
+}

@@ -86,3 +86,11 @@ func TestDstask_ListLinksAndContext(t *testing.T) {
 		t.Error("wrong navigation entry highlighted")
 	}
 }
+
+func TestNavMore(t *testing.T) {
+	for page, want := range map[any]string{nil: "", "open": "", "history": "History"} {
+		if got := navMore(page); got != want {
+			t.Errorf("navMore(%v) = %q, want %q", page, got, want)
+		}
+	}
+}

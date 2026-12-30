@@ -62,3 +62,14 @@ func (s *Server) activeContext(r *http.Request, username string) string {
 func listURL(operator string) string {
 	return "/open?" + url.Values{"html": {"1"}, "q": {operator}}.Encode()
 }
+
+// navMore returns the label of the active page if it is in the "More" menu of
+// the navigation. Some pages do not set an active page.
+func navMore(page any) string {
+	active, _ := page.(string)
+	switch active {
+	case "unorganised", "templates", "context", "history", "version":
+		return strings.ToUpper(active[:1]) + active[1:]
+	}
+	return ""
+}

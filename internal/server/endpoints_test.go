@@ -184,7 +184,7 @@ func TestTasksNewContainsMusicInputs(t *testing.T) {
 	checks := []string{
 		"Music (radio station)",
 		"name=\"music_type\"",
-		"id=\"new_music_name_search\"",
+		"id=\"music_search\"",
 		"name=\"music_url\"",
 	}
 	for _, substr := range checks {

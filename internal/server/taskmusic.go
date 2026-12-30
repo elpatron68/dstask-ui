@@ -16,6 +16,53 @@ import (
 
 const defaultMusicVolume = 0.8
 
+// musicFieldsTemplate holds the music fields of the new and edit task forms.
+const musicFieldsTemplate = `<details class="music"{{if .MusicURL}} open{{end}}>
+    <summary>Music (radio station)</summary>
+    <div><label>Type:
+      <select name="music_type">
+        <option value="">(none)</option>
+        <option value="radio"{{if eq .MusicType "radio"}} selected{{end}}>radio</option>
+      </select>
+    </label></div>
+    <div><label>Name: <input name="music_name" value="{{.MusicName}}" placeholder="Station name"></label>
+      <button type="button" id="music_search">Search</button></div>
+    <div><label>Stream URL: <input name="music_url" value="{{.MusicURL}}" style="width:60%" placeholder="https://…"></label></div>
+    <ul id="music_results" class="results"></ul>
+  </details>
+  <script>
+  (function(){
+    var type = document.querySelector('select[name="music_type"]');
+    var name = document.querySelector('input[name="music_name"]');
+    var url  = document.querySelector('input[name="music_url"]');
+    var ul   = document.getElementById('music_results');
+    function search(){
+      var q = name.value.trim(); if(!q) return;
+      ul.textContent = 'Searching…';
+      fetch('/music/search?q='+encodeURIComponent(q))
+        .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function(stations){
+          ul.textContent = '';
+          (stations||[]).forEach(function(st){
+            var u = st.url_resolved || st.url;
+            if(!u) return;
+            var li = document.createElement('li');
+            li.textContent = (st.name || '(no name)') + ' — ' + u;
+            li.onclick = function(){ type.value = 'radio'; name.value = st.name || ''; url.value = u; ul.textContent = ''; };
+            ul.appendChild(li);
+          });
+          if(!ul.childElementCount){ ul.textContent = 'No results'; }
+        })
+        .catch(function(){ ul.textContent = 'Search failed'; });
+    }
+    document.getElementById('music_search').addEventListener('click', search);
+    // Enter searches instead of saving the task
+    name.addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); search(); } });
+    // A station without type would not be saved
+    url.addEventListener('input', function(){ if(url.value.trim()) type.value = 'radio'; });
+  })();
+  </script>`
+
 var addedTaskRe = regexp.MustCompile(`(?m)^Added (\d+):`)
 
 // addedTaskID returns the ID of the new task from the output of dstask add.
