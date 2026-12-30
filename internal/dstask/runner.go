@@ -3,10 +3,12 @@ package dstask
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -192,247 +194,97 @@ func truncate(s string, max int) string {
 	return s[:max] + "..."
 }
 
-// Export ruft `dstask export` auf und liefert die rohe JSON-Struktur zurück.
-func (r *Runner) Export(username string, timeout time.Duration) ([]Task, error) {
-	res := r.Run(username, timeout, "export")
-	if res.Err != nil || res.ExitCode != 0 || res.TimedOut {
-		if res.Err != nil {
-			return nil, res.Err
+var uuidRe = regexp.MustCompile(`^[0-9a-fA-F-]{36}$`)
+
+// UpdateTaskFields sets string fields of a task or template (e.g. summary, notes)
+// by editing its YAML file and committing the change. dstask offers no
+// non-interactive way: modify cannot change the summary, and note only appends.
+func (r *Runner) UpdateTaskFields(username, uuid string, fields map[string]string) error {
+	if !uuidRe.MatchString(uuid) {
+		return errors.New("invalid task UUID")
+	}
+	repoDir, err := r.RepoDirForUser(username)
+	if err != nil {
+		return err
+	}
+	relPath := ""
+	for _, status := range []string{"active", "pending", "paused", "delegated", "deferred", "recurring", "template", "resolved"} {
+		candidate := filepath.Join(status, uuid+".yml")
+		if _, err := os.Stat(filepath.Join(repoDir, candidate)); err == nil {
+			relPath = candidate
+			break
 		}
-		return nil, context.DeadlineExceeded
 	}
-	// Zuerst versuchen als Array zu decodieren
-	var tasks []Task
-	dec := json.NewDecoder(strings.NewReader(res.Stdout))
-	dec.UseNumber()
-	if err := dec.Decode(&tasks); err == nil {
-		return tasks, nil
+	if relPath == "" {
+		return errors.New("task file not found")
 	}
-	// Fallback: evtl. Wrapper-Objekt mit tasks-Array
-	var root map[string]any
-	dec2 := json.NewDecoder(strings.NewReader(res.Stdout))
-	dec2.UseNumber()
-	if err := dec2.Decode(&root); err != nil {
+	path := filepath.Join(repoDir, relPath)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	updated, err := setYAMLFields(data, fields)
+	if err != nil {
+		return err
+	}
+	if bytes.Equal(data, updated) {
+		return nil
+	}
+	if err := os.WriteFile(path, updated, 0644); err != nil {
+		return err
+	}
+
+	for _, args := range [][]string{
+		{"add", "--", relPath},
+		{"commit", "-m", "Edited task via web UI", "--", relPath},
+	} {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", repoDir}, args...)...)
+		cmd.Env = r.userEnv(username)
+		out, err := cmd.CombinedOutput()
+		cancel()
+		if err != nil {
+			applog.Warnf("git %s failed: %v: %s", args[0], err, truncate(string(out), 300))
+			return fmt.Errorf("task saved, but git %s failed", args[0])
+		}
+	}
+	return nil
+}
+
+// setYAMLFields replaces top-level string values and keeps the order of the keys.
+func setYAMLFields(data []byte, fields map[string]string) ([]byte, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return nil, err
 	}
-	if v, ok := root["tasks"]; ok {
-		if arr, ok := v.([]any); ok {
-			tasks = make([]Task, 0, len(arr))
-			for _, it := range arr {
-				if m, ok := it.(map[string]any); ok {
-					tasks = append(tasks, m)
-				}
-			}
-			return tasks, nil
-		}
+	if len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
+		return nil, errors.New("unexpected task file format")
 	}
-	return nil, nil
-}
-
-// decodeTasksJSONFlexible unterstützt sowohl Arrays als auch einzelne Objekte.
-func decodeTasksJSONFlexible(raw string) ([]map[string]any, bool) {
-	// 1) Versuche direkt als Array
-	var arr []any
-	dec := json.NewDecoder(strings.NewReader(raw))
-	dec.UseNumber()
-	if err := dec.Decode(&arr); err == nil {
-		tasks := make([]map[string]any, 0, len(arr))
-		for _, it := range arr {
-			if m, ok := it.(map[string]any); ok {
-				tasks = append(tasks, m)
+	root := doc.Content[0]
+	for key, value := range fields {
+		found := false
+		for i := 0; i+1 < len(root.Content); i += 2 {
+			if root.Content[i].Value == key {
+				root.Content[i+1].SetString(value)
+				found = true
 			}
 		}
-		if len(tasks) > 0 {
-			return tasks, true
+		if !found {
+			k, v := &yaml.Node{}, &yaml.Node{}
+			k.SetString(key)
+			v.SetString(value)
+			root.Content = append(root.Content, k, v)
 		}
 	}
-	// 2) Versuche einzelnes Objekt
-	var obj map[string]any
-	dec2 := json.NewDecoder(strings.NewReader(raw))
-	dec2.UseNumber()
-	if err := dec2.Decode(&obj); err == nil && len(obj) > 0 {
-		return []map[string]any{obj}, true
-	}
-	// 3) Heuristik: zwischen erstem '{' und letztem '}' ausschneiden und erneut versuchen
-	s := strings.TrimSpace(raw)
-	start := strings.Index(s, "{")
-	end := strings.LastIndex(s, "}")
-	if start >= 0 && end > start {
-		s = s[start : end+1]
-		dec3 := json.NewDecoder(strings.NewReader(s))
-		dec3.UseNumber()
-		obj = nil
-		if err := dec3.Decode(&obj); err == nil && len(obj) > 0 {
-			return []map[string]any{obj}, true
-		}
-	}
-	return nil, false
+	return yaml.Marshal(root)
 }
 
-// UpdateTaskNotesDirectly aktualisiert die Notes eines Tasks, indem die YAML-Datei direkt bearbeitet wird.
-// Dies umgeht das Problem, dass dstask note einen interaktiven Editor öffnet.
-func (r *Runner) UpdateTaskNotesDirectly(username string, taskID string, notes string) error {
-	// 1. Hole UUID des Tasks (mit längerem Timeout)
-	res := r.Run(username, 10*time.Second, taskID)
-	if res.Err != nil {
-		applog.Warnf("UpdateTaskNotesDirectly: failed to get task %s: %v (timeout=%v)", taskID, res.Err, res.TimedOut)
-		return res.Err
-	}
-	if res.ExitCode != 0 {
-		applog.Warnf("UpdateTaskNotesDirectly: dstask %s returned exit code %d, stderr=%q", taskID, res.ExitCode, truncate(res.Stderr, 200))
-		return context.DeadlineExceeded
-	}
-	if res.TimedOut {
-		applog.Warnf("UpdateTaskNotesDirectly: dstask %s timed out", taskID)
-		return context.DeadlineExceeded
-	}
-
-	applog.Debugf("UpdateTaskNotesDirectly: dstask %s stdout (first 200 chars): %q", taskID, truncate(res.Stdout, 200))
-	tasks, ok := decodeTasksJSONFlexible(res.Stdout)
-	if !ok || len(tasks) == 0 {
-		applog.Warnf("UpdateTaskNotesDirectly: failed to parse JSON from dstask %s output", taskID)
-		return context.DeadlineExceeded
-	}
-
-	var taskUUID string
-	for _, t := range tasks {
-		if str(firstOf(t, "id", "ID", "Id")) == taskID {
-			taskUUID = str(firstOf(t, "uuid", "UUID"))
-			break
-		}
-	}
-	if taskUUID == "" {
-		applog.Warnf("UpdateTaskNotesDirectly: task %s UUID not found in response", taskID)
-		return context.DeadlineExceeded
-	}
-	applog.Debugf("UpdateTaskNotesDirectly: found UUID %s for task %s", taskUUID, taskID)
-
-	// 2. Finde YAML-Datei in .dstask Verzeichnis
-	home, ok := config.ResolveHomeForUsername(r.cfg, username)
-	if !ok || home == "" {
-		// Fallback: Versuche, das Home-Verzeichnis aus dem letzten erfolgreichen dstask-Aufruf zu bestimmen
-		// Wir können auch versuchen, es aus der Umgebungsvariable zu holen, aber das ist weniger zuverlässig
-		applog.Warnf("UpdateTaskNotesDirectly: failed to resolve home for username %s (cfg.Repos=%v), trying fallback", username, r.cfg.Repos)
-
-		// Fallback: Verwende dstask export, um zu sehen, wo dstask die Tasks speichert
-		// Oder versuche, das Home-Verzeichnis aus der Umgebungsvariable zu holen
-		if homeEnv := os.Getenv("HOME"); homeEnv != "" {
-			home = homeEnv
-		} else if homeEnv := os.Getenv("USERPROFILE"); homeEnv != "" {
-			home = homeEnv
-		} else {
-			applog.Warnf("UpdateTaskNotesDirectly: no fallback home directory found")
-			return context.DeadlineExceeded
-		}
-		applog.Infof("UpdateTaskNotesDirectly: using fallback home directory %s", home)
-	}
-
-	dstaskDir := home
-	if !strings.HasSuffix(dstaskDir, ".dstask") {
-		dstaskDir = filepath.Join(home, ".dstask")
-	}
-	applog.Debugf("UpdateTaskNotesDirectly: using dstask directory %s", dstaskDir)
-
-	// Suche in allen Status-Ordnern
-	statusDirs := []string{"active", "pending", "paused", "resolved"}
-	var yamlPath string
-	for _, status := range statusDirs {
-		candidate := filepath.Join(dstaskDir, status, taskUUID+".yml")
-		if _, err := os.Stat(candidate); err == nil {
-			yamlPath = candidate
-			applog.Debugf("UpdateTaskNotesDirectly: found YAML file at %s", yamlPath)
-			break
-		}
-	}
-
-	if yamlPath == "" {
-		applog.Warnf("UpdateTaskNotesDirectly: YAML file not found for task %s (UUID: %s) in %s", taskID, taskUUID, dstaskDir)
-		return context.DeadlineExceeded
-	}
-
-	// 3. Lade YAML-Datei
-	data, err := os.ReadFile(yamlPath)
-	if err != nil {
-		return err
-	}
-
-	// 4. Parse YAML
-	var taskData map[string]any
-	if err := yaml.Unmarshal(data, &taskData); err != nil {
-		return err
-	}
-
-	// 5. Aktualisiere Notes
-	taskData["notes"] = notes
-
-	// 6. Schreibe YAML zurück
-	updatedData, err := yaml.Marshal(&taskData)
-	if err != nil {
-		return err
-	}
-
-	if err := os.WriteFile(yamlPath, updatedData, 0644); err != nil {
-		return err
-	}
-
-	// 7. Führe git add und commit direkt aus (nicht über dstask git)
-	// Wir müssen im .dstask Verzeichnis arbeiten
-	relPath, err := filepath.Rel(dstaskDir, yamlPath)
-	if err != nil {
-		relPath = yamlPath // Fallback to absolute path if relative fails
-	}
-	gitCmd := exec.CommandContext(context.Background(), "git", "-C", dstaskDir, "add", relPath)
+// userEnv returns the process environment with HOME/USERPROFILE of the user.
+func (r *Runner) userEnv(username string) []string {
 	env := os.Environ()
 	if home, ok := config.ResolveHomeForUsername(r.cfg, username); ok && home != "" {
-		replacedHome := false
-		for i, e := range env {
-			if strings.HasPrefix(e, "HOME=") {
-				env[i] = "HOME=" + home
-				replacedHome = true
-				break
-			}
-		}
-		if !replacedHome {
-			env = append(env, "HOME="+home)
-		}
+		// exec uses the last value of duplicate keys
+		env = append(env, "HOME="+home, "USERPROFILE="+home)
 	}
-	gitCmd.Env = env
-	if err := gitCmd.Run(); err != nil {
-		applog.Warnf("git add failed for notes update: %v", err)
-		// Continue anyway - dstask might handle this
-	}
-
-	gitCommitCmd := exec.CommandContext(context.Background(), "git", "-C", dstaskDir, "commit", "-m", "Update task notes via web UI")
-	gitCommitCmd.Env = env
-	if err := gitCommitCmd.Run(); err != nil {
-		applog.Warnf("git commit failed for notes update: %v", err)
-		// Continue anyway - might be no changes or other git issues
-	}
-
-	applog.Infof("UpdateTaskNotesDirectly: successfully updated notes for task %s (UUID: %s)", taskID, taskUUID)
-	return nil
-}
-
-// Helper functions for parsing
-func str(v any) string {
-	if v == nil {
-		return ""
-	}
-	switch s := v.(type) {
-	case string:
-		return s
-	case json.Number:
-		return string(s)
-	default:
-		return ""
-	}
-}
-
-func firstOf(m map[string]any, keys ...string) any {
-	for _, key := range keys {
-		if v, ok := m[key]; ok && v != nil {
-			return v
-		}
-	}
-	return nil
+	return env
 }

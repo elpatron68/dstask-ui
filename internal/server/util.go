@@ -233,16 +233,6 @@ func activeFromPath(path string) string {
 	}
 }
 
-// quoteIfNeeded setzt doppelte Anführungszeichen um Werte mit Leerzeichen.
-func quoteIfNeeded(s string) string {
-	if strings.ContainsAny(s, " \t") {
-		// einfache Escapes von doppelten Anführungszeichen
-		s = strings.ReplaceAll(s, "\"", "\\\"")
-		return "\"" + s + "\""
-	}
-	return s
-}
-
 // sanitizeDueValue entfernt Platzhalter-Werte wie 0001-01-01T00:00:00Z, die von dstask für "kein Fälligkeitsdatum" verwendet werden.
 func sanitizeDueValue(s string) string {
 	s = strings.TrimSpace(s)
@@ -586,54 +576,6 @@ func decodeTasksJSONFlexible(raw string) ([]map[string]any, bool) {
 		}
 	}
 	return nil, false
-}
-
-// parseTasksLooseFromJSONText extrahiert einfache Felder per Regex, falls JSON-Decoding scheitert.
-func parseTasksLooseFromJSONText(raw string) []map[string]string {
-	s := strings.ReplaceAll(raw, "\r\n", "\n")
-	// Schneide auf erstes '[' bis letztes ']'
-	start := strings.Index(s, "[")
-	end := strings.LastIndex(s, "]")
-	if start >= 0 && end > start {
-		s = s[start : end+1]
-	}
-	// Objekte grob trennen
-	parts := strings.Split(s, "\n  {")
-	rows := make([]map[string]string, 0, len(parts))
-	reID := regexp.MustCompile(`"id"\s*:\s*([0-9]+)`)
-	reSummary := regexp.MustCompile(`"summary"\s*:\s*"([^"]*)"`)
-	reProject := regexp.MustCompile(`"project"\s*:\s*"([^"]*)"`)
-	rePriority := regexp.MustCompile(`"priority"\s*:\s*"([^"]*)"`)
-	reDue := regexp.MustCompile(`"due"\s*:\s*"([^"]*)"`)
-	reNotes := regexp.MustCompile(`"notes"\s*:\s*"([^"]*)"`)
-	for _, p := range parts {
-		id := firstGroup(reID.FindStringSubmatch(p))
-		if id == "" {
-			continue
-		}
-		summary := trimQuotes(firstGroup(reSummary.FindStringSubmatch(p)))
-		project := trimQuotes(firstGroup(reProject.FindStringSubmatch(p)))
-		priority := firstGroup(rePriority.FindStringSubmatch(p))
-		due := trimQuotes(firstGroup(reDue.FindStringSubmatch(p)))
-		notes := trimQuotes(firstGroup(reNotes.FindStringSubmatch(p)))
-		rows = append(rows, map[string]string{
-			"id":       id,
-			"summary":  summary,
-			"project":  project,
-			"priority": priority,
-			"due":      due,
-			"tags":     "",
-			"notes":    notes,
-		})
-	}
-	return rows
-}
-
-func firstGroup(m []string) string {
-	if len(m) >= 2 {
-		return m[1]
-	}
-	return ""
 }
 
 // parseProjectsFromOutput extrahiert Projekt-Namen aus JSON oder Plaintext
