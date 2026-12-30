@@ -37,7 +37,7 @@ func TestLoadEnvOverrides(t *testing.T) {
 	t.Setenv("DSTWEB_CMDLOG_MAX", "50")
 	t.Setenv("DSTWEB_GIT_AUTOSYNC", "true")
 
-	cfg, err := Load("__does_not_exist.yaml")
+	cfg, err := Load(filepath.Join(t.TempDir(), "does_not_exist.yaml"))
 	if err != nil {
 		t.Fatalf("load error: %v", err)
 	}
