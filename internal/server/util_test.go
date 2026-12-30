@@ -15,16 +15,6 @@ func TestPriorityRank(t *testing.T) {
 	}
 }
 
-func TestQuoteIfNeeded(t *testing.T) {
-	if quoteIfNeeded("noSpaces") != "noSpaces" {
-		t.Fatalf("no change expected")
-	}
-	got := quoteIfNeeded("has space")
-	if got != "\"has space\"" {
-		t.Fatalf("quote expected, got %q", got)
-	}
-}
-
 func TestNormalizeTag(t *testing.T) {
 	if normalizeTag("a b ") != "a-b" {
 		t.Fatalf("normalizeTag failed")

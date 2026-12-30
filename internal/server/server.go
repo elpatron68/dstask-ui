@@ -918,306 +918,11 @@ func (s *Server) routes() {
 		})
 	})
 
-	s.mux.HandleFunc("/next", func(w http.ResponseWriter, r *http.Request) {
-		username, _ := auth.UsernameFromRequest(r)
-		s.cmdStore.Append(username, "List next tasks", []string{"next"})
-		if r.URL.Query().Get("html") == "1" {
-			exp := s.runner.Run(username, 5_000_000_000, "export")
-			if exp.Err == nil && exp.ExitCode == 0 && !exp.TimedOut {
-				if tasks, ok := decodeTasksJSONFlexible(exp.Stdout); ok && len(tasks) > 0 {
-					rows := buildRowsFromTasks(tasks, "")
-					rows = applyQueryFilter(rows, r.URL.Query().Get("q"))
-					dueFilter := buildDueFilterToken(r.URL.Query())
-					rows = applyDueFilter(rows, dueFilter)
-					if len(rows) > 0 {
-						w.Header().Set("Content-Type", "text/html; charset=utf-8")
-						s.renderExportTable(w, r, "Next", rows)
-						return
-					}
-				}
-			}
-			res := s.runner.Run(username, 5_000_000_000, "next")
-			if res.Err != nil && !res.TimedOut {
-				http.Error(w, res.Stderr, http.StatusBadGateway)
-				return
-			}
-			// Versuch: JSON direkt aus next-Stdout extrahieren
-			if tasks2, ok := decodeTasksJSONFlexible(res.Stdout); ok && len(tasks2) > 0 {
-				rows := buildRowsFromTasks(tasks2, "")
-				rows = applyQueryFilter(rows, r.URL.Query().Get("q"))
-				dueFilter := buildDueFilterToken(r.URL.Query())
-				rows = applyDueFilter(rows, dueFilter)
-				if len(rows) > 0 {
-					w.Header().Set("Content-Type", "text/html; charset=utf-8")
-					s.renderExportTable(w, r, "Next", rows)
-					return
-				}
-			}
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			s.renderListHTML(w, r, "Next", res.Stdout)
-			return
-		}
-		res := s.runner.Run(username, 5_000_000_000, "next")
-		if res.Err != nil && !res.TimedOut {
-			http.Error(w, res.Stderr, http.StatusBadGateway)
-			return
-		}
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = w.Write([]byte(res.Stdout))
-	})
-
-	s.mux.HandleFunc("/open", func(w http.ResponseWriter, r *http.Request) {
-		username, _ := auth.UsernameFromRequest(r)
-		s.cmdStore.Append(username, "List open tasks", []string{"show-open"})
-		if r.URL.Query().Get("html") == "1" {
-			// Primär: export rohen JSON-Text holen und parsen (robuster, da wir Json sehen)
-			exp := s.runner.Run(username, 5_000_000_000, "export")
-			if exp.Err == nil && exp.ExitCode == 0 && !exp.TimedOut {
-				if tasks, ok := decodeTasksJSON(exp.Stdout); ok && len(tasks) > 0 {
-					rows := make([]map[string]string, 0, len(tasks))
-					for _, t := range tasks {
-						// Zeige alle offenen und aktiven; resolved werden unten ggf. herausgefiltert
-						id := str(firstOf(t, "id", "ID", "Id", "uuid", "UUID"))
-						if id == "" {
-							continue
-						}
-						rows = append(rows, map[string]string{
-							"id":       id,
-							"status":   str(firstOf(t, "status", "state")),
-							"summary":  trimQuotes(str(firstOf(t, "summary", "Summary", "description", "Description"))),
-							"project":  trimQuotes(str(firstOf(t, "project", "Project"))),
-							"priority": str(firstOf(t, "priority", "Priority")),
-							"due":      trimQuotes(str(firstOf(t, "due", "Due", "dueDate", "DueDate"))),
-							"created":  trimQuotes(str(firstOf(t, "created", "Created"))),
-							"resolved": trimQuotes(str(firstOf(t, "resolved", "Resolved"))),
-							"age":      ageInDays(trimQuotes(str(firstOf(t, "created", "Created")))),
-							"tags":     joinTags(firstOf(t, "tags", "Tags")),
-							"notes":    trimQuotes(str(firstOf(t, "notes", "annotations", "note"))),
-						})
-					}
-					dueFilter := buildDueFilterToken(r.URL.Query())
-					rows = applyDueFilter(rows, dueFilter)
-					if len(rows) > 0 {
-						w.Header().Set("Content-Type", "text/html; charset=utf-8")
-						s.renderExportTable(w, r, "Open", rows)
-						return
-					}
-				} else {
-					// Loose Parser über den Rohtext
-					rows := parseTasksLooseFromJSONText(exp.Stdout)
-					rows = applyQueryFilter(rows, r.URL.Query().Get("q"))
-					dueFilter := buildDueFilterToken(r.URL.Query())
-					rows = applyDueFilter(rows, dueFilter)
-					if len(rows) > 0 {
-						w.Header().Set("Content-Type", "text/html; charset=utf-8")
-						s.renderExportTable(w, r, "Open", rows)
-						return
-					}
-				}
-			}
-			// Fallback: Plaintext parsen und als Tabelle rendern
-			res := s.runner.Run(username, 5_000_000_000, "show-open")
-			if res.Err != nil && !res.TimedOut {
-				http.Error(w, res.Stderr, http.StatusBadGateway)
-				return
-			}
-			// Versuche zuerst JSON aus show-open zu extrahieren (manche Builds geben JSON aus)
-			if tasks2, ok := decodeTasksJSON(res.Stdout); ok && len(tasks2) > 0 {
-				rows := make([]map[string]string, 0, len(tasks2))
-				for _, t := range tasks2 {
-					id := str(firstOf(t, "id", "ID", "uuid"))
-					if id == "" {
-						continue
-					}
-					rows = append(rows, map[string]string{
-						"id":       id,
-						"status":   str(firstOf(t, "status", "state")),
-						"summary":  trimQuotes(str(firstOf(t, "summary", "description"))),
-						"project":  trimQuotes(str(firstOf(t, "project"))),
-						"priority": str(firstOf(t, "priority")),
-						"due":      trimQuotes(str(firstOf(t, "due"))),
-						"created":  trimQuotes(str(firstOf(t, "created"))),
-						"resolved": trimQuotes(str(firstOf(t, "resolved"))),
-						"age":      ageInDays(trimQuotes(str(firstOf(t, "created")))),
-						"tags":     joinTags(firstOf(t, "tags")),
-						"notes":    trimQuotes(str(firstOf(t, "notes", "annotations", "note"))),
-					})
-				}
-				rows = applyQueryFilter(rows, r.URL.Query().Get("q"))
-				dueFilter := buildDueFilterToken(r.URL.Query())
-				rows = applyDueFilter(rows, dueFilter)
-				if len(rows) > 0 {
-					w.Header().Set("Content-Type", "text/html; charset=utf-8")
-					s.renderExportTable(w, r, "Open", rows)
-					return
-				}
-			}
-			rows := parseOpenPlain(res.Stdout)
-			rows = applyQueryFilter(rows, r.URL.Query().Get("q"))
-			dueFilter := buildDueFilterToken(r.URL.Query())
-			rows = applyDueFilter(rows, dueFilter)
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			if len(rows) > 0 {
-				s.renderExportTable(w, r, "Open", rows)
-			} else {
-				ok := r.URL.Query().Get("ok") != ""
-				// reuse list renderer with Ok flag
-				w.Header().Set("Content-Type", "text/html; charset=utf-8")
-				t := template.Must(s.layoutTpl.Clone())
-				_, _ = t.New("content").Parse(`<h2>Open</h2>{{if .Ok}}<div style="background:#d4edda;border:1px solid #c3e6cb;color:#155724;padding:8px;margin-bottom:8px;">Action successful</div>{{end}}<pre style="white-space: pre-wrap;">{{.Body}}</pre>`)
-				_ = t.Execute(w, map[string]any{"Ok": ok, "Body": res.Stdout, "Active": activeFromPath(r.URL.Path)})
-			}
-			return
-		}
-		// Plaintext
-		res := s.runner.Run(username, 5_000_000_000, "show-open")
-		if res.Err != nil && !res.TimedOut {
-			http.Error(w, res.Stderr, http.StatusBadGateway)
-			return
-		}
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = w.Write([]byte(res.Stdout))
-	})
-
-	s.mux.HandleFunc("/active", func(w http.ResponseWriter, r *http.Request) {
-		username, _ := auth.UsernameFromRequest(r)
-		s.cmdStore.Append(username, "List active tasks", []string{"show-active"})
-		if r.URL.Query().Get("html") == "1" {
-			exp := s.runner.Run(username, 5_000_000_000, "export")
-			if exp.Err == nil && exp.ExitCode == 0 && !exp.TimedOut {
-				if tasks, ok := decodeTasksJSONFlexible(exp.Stdout); ok && len(tasks) > 0 {
-					rows := buildRowsFromTasks(tasks, "active")
-					rows = applyQueryFilter(rows, r.URL.Query().Get("q"))
-					dueFilter := buildDueFilterToken(r.URL.Query())
-					rows = applyDueFilter(rows, dueFilter)
-					if len(rows) > 0 {
-						w.Header().Set("Content-Type", "text/html; charset=utf-8")
-						s.renderExportTable(w, r, "Active", rows)
-						return
-					}
-				}
-			}
-			res := s.runner.Run(username, 5_000_000_000, "show-active")
-			if res.Err != nil && !res.TimedOut {
-				http.Error(w, res.Stderr, http.StatusBadGateway)
-				return
-			}
-			// Versuch: JSON direkt aus show-active-Stdout extrahieren
-			if tasks2, ok := decodeTasksJSONFlexible(res.Stdout); ok && len(tasks2) > 0 {
-				rows := buildRowsFromTasks(tasks2, "active")
-				rows = applyQueryFilter(rows, r.URL.Query().Get("q"))
-				dueFilter := buildDueFilterToken(r.URL.Query())
-				rows = applyDueFilter(rows, dueFilter)
-				if len(rows) > 0 {
-					w.Header().Set("Content-Type", "text/html; charset=utf-8")
-					s.renderExportTable(w, r, "Active", rows)
-					return
-				}
-			}
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			s.renderListHTML(w, r, "Active", res.Stdout)
-			return
-		}
-		res := s.runner.Run(username, 5_000_000_000, "show-active")
-		if res.Err != nil && !res.TimedOut {
-			http.Error(w, res.Stderr, http.StatusBadGateway)
-			return
-		}
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = w.Write([]byte(res.Stdout))
-	})
-
-	s.mux.HandleFunc("/paused", func(w http.ResponseWriter, r *http.Request) {
-		username, _ := auth.UsernameFromRequest(r)
-		s.cmdStore.Append(username, "List paused tasks", []string{"show-paused"})
-		if r.URL.Query().Get("html") == "1" {
-			exp := s.runner.Run(username, 5_000_000_000, "export")
-			if exp.Err == nil && exp.ExitCode == 0 && !exp.TimedOut {
-				if tasks, ok := decodeTasksJSON(exp.Stdout); ok && len(tasks) > 0 {
-					rows := buildRowsFromTasks(tasks, "paused")
-					rows = applyQueryFilter(rows, r.URL.Query().Get("q"))
-					dueFilter := buildDueFilterToken(r.URL.Query())
-					rows = applyDueFilter(rows, dueFilter)
-					if len(rows) > 0 {
-						w.Header().Set("Content-Type", "text/html; charset=utf-8")
-						s.renderExportTable(w, r, "Paused", rows)
-						return
-					}
-				}
-			}
-			res := s.runner.Run(username, 5_000_000_000, "show-paused")
-			if res.Err != nil && !res.TimedOut {
-				http.Error(w, res.Stderr, http.StatusBadGateway)
-				return
-			}
-			// Versuch: JSON direkt aus show-paused-Stdout extrahieren
-			if tasks2, ok := decodeTasksJSONFlexible(res.Stdout); ok && len(tasks2) > 0 {
-				rows := buildRowsFromTasks(tasks2, "paused")
-				rows = applyQueryFilter(rows, r.URL.Query().Get("q"))
-				dueFilter := buildDueFilterToken(r.URL.Query())
-				rows = applyDueFilter(rows, dueFilter)
-				if len(rows) > 0 {
-					w.Header().Set("Content-Type", "text/html; charset=utf-8")
-					s.renderExportTable(w, r, "Paused", rows)
-					return
-				}
-			}
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			s.renderListHTML(w, r, "Paused", res.Stdout)
-			return
-		}
-		res := s.runner.Run(username, 5_000_000_000, "show-paused")
-		if res.Err != nil && !res.TimedOut {
-			http.Error(w, res.Stderr, http.StatusBadGateway)
-			return
-		}
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = w.Write([]byte(res.Stdout))
-	})
-
-	s.mux.HandleFunc("/resolved", func(w http.ResponseWriter, r *http.Request) {
-		username, _ := auth.UsernameFromRequest(r)
-		s.cmdStore.Append(username, "List resolved tasks", []string{"show-resolved"})
-		if r.URL.Query().Get("html") == "1" {
-			exp := s.runner.Run(username, 5_000_000_000, "export")
-			if exp.Err == nil && exp.ExitCode == 0 && !exp.TimedOut {
-				if tasks, ok := decodeTasksJSON(exp.Stdout); ok && len(tasks) > 0 {
-					rows := buildRowsFromTasks(tasks, "resolved")
-					rows = applyQueryFilter(rows, r.URL.Query().Get("q"))
-					if len(rows) > 0 {
-						w.Header().Set("Content-Type", "text/html; charset=utf-8")
-						s.renderExportTable(w, r, "Resolved", rows)
-						return
-					}
-				}
-			}
-			res := s.runner.Run(username, 5_000_000_000, "show-resolved")
-			if res.Err != nil && !res.TimedOut {
-				http.Error(w, res.Stderr, http.StatusBadGateway)
-				return
-			}
-			// Versuch: JSON direkt aus show-resolved-Stdout extrahieren
-			if tasks2, ok := decodeTasksJSONFlexible(res.Stdout); ok && len(tasks2) > 0 {
-				rows := buildRowsFromTasks(tasks2, "resolved")
-				rows = applyQueryFilter(rows, r.URL.Query().Get("q"))
-				if len(rows) > 0 {
-					w.Header().Set("Content-Type", "text/html; charset=utf-8")
-					s.renderExportTable(w, r, "Resolved", rows)
-					return
-				}
-			}
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			s.renderListHTML(w, r, "Resolved", res.Stdout)
-			return
-		}
-		res := s.runner.Run(username, 5_000_000_000, "show-resolved")
-		if res.Err != nil && !res.TimedOut {
-			http.Error(w, res.Stderr, http.StatusBadGateway)
-			return
-		}
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		_, _ = w.Write([]byte(res.Stdout))
-	})
+	s.mux.HandleFunc("/next", s.taskListHandler("Next", "List next tasks", "next", ""))
+	s.mux.HandleFunc("/open", s.taskListHandler("Open", "List open tasks", "show-open", ""))
+	s.mux.HandleFunc("/active", s.taskListHandler("Active", "List active tasks", "show-active", "active"))
+	s.mux.HandleFunc("/paused", s.taskListHandler("Paused", "List paused tasks", "show-paused", "paused"))
+	s.mux.HandleFunc("/resolved", s.taskListHandler("Resolved", "List resolved tasks", "show-resolved", "resolved"))
 
 	s.mux.HandleFunc("/tags", func(w http.ResponseWriter, r *http.Request) {
 		username, _ := auth.UsernameFromRequest(r)
@@ -1373,7 +1078,7 @@ func (s *Server) routes() {
 				args = append(args, "project:"+project)
 			}
 			if due != "" {
-				args = append(args, "due:"+quoteIfNeeded(due))
+				args = append(args, "due:"+due)
 			}
 
 			res := s.runner.Run(username, 10_000_000_000, args...) // 10s
@@ -1663,65 +1368,15 @@ func (s *Server) routes() {
 				return
 			}
 
-			tags := strings.TrimSpace(r.FormValue("tags"))
-			project := strings.TrimSpace(r.FormValue("project"))
-			if ps := strings.TrimSpace(r.FormValue("projectSelect")); ps != "" {
-				project = ps
+			task := s.findTask(username, templateID, "show-templates")
+			if task == nil {
+				s.setFlash(w, "error", "Template not found")
+				http.Redirect(w, r, "/templates", http.StatusSeeOther)
+				return
 			}
-			dueDate := strings.TrimSpace(r.FormValue("dueDate"))
-			due := sanitizeDueValue(r.FormValue("due"))
-			if dueDate != "" {
-				due = sanitizeDueValue(dueDate)
-			}
-
-			// Lösche altes Template
-			delRes := s.runner.Run(username, 5_000_000_000, "delete", templateID)
-			if delRes.Err != nil && !delRes.TimedOut {
-				applog.Warnf("template delete failed: %v", delRes.Err)
-				// Continue anyway - maybe template doesn't exist or already deleted
-			}
-
-			// Erstelle neues Template mit aktualisierten Werten
-			args := []string{"template"}
-			args = append(args, summaryTokens(summary)...)
-			for _, t := range r.Form["tagsExisting"] {
-				t = strings.TrimSpace(t)
-				if t == "" {
-					continue
-				}
-				t = normalizeTag(t)
-				if !strings.HasPrefix(t, "+") {
-					args = append(args, "+"+t)
-				} else {
-					args = append(args, t)
-				}
-			}
-			if tags != "" {
-				for _, t := range strings.Split(tags, ",") {
-					t = strings.TrimSpace(t)
-					if t == "" {
-						continue
-					}
-					t = normalizeTag(t)
-					if !strings.HasPrefix(t, "+") {
-						args = append(args, "+"+t)
-					} else {
-						args = append(args, t)
-					}
-				}
-			}
-			if project != "" {
-				args = append(args, "project:"+project)
-			}
-			if due != "" {
-				args = append(args, "due:"+quoteIfNeeded(due))
-			}
-
-			res := s.runner.Run(username, 10_000_000_000, args...)
-			s.cmdStore.Append(username, "Update template", args)
-			if res.Err != nil || res.ExitCode != 0 || res.TimedOut {
-				applog.Warnf("template update failed: code=%d timeout=%v err=%v", res.ExitCode, res.TimedOut, res.Err)
-				s.setFlash(w, "error", "Template update failed: "+res.Stderr)
+			if err := s.applyEdit(username, templateID, "Update template", r.Form, task); err != nil {
+				applog.Warnf("template update failed: %v", err)
+				s.setFlash(w, "error", "Template update failed: "+err.Error())
 				http.Redirect(w, r, "/templates/"+templateID+"/edit", http.StatusSeeOther)
 				return
 			}
@@ -1732,8 +1387,8 @@ func (s *Server) routes() {
 
 		// POST /templates/{id}/delete - Template löschen
 		if action == "delete" && r.Method == http.MethodPost {
-			res := s.runner.Run(username, 5_000_000_000, "delete", templateID)
-			s.cmdStore.Append(username, "Delete template", []string{"delete", templateID})
+			res := s.runner.Run(username, 5_000_000_000, "remove", templateID)
+			s.cmdStore.Append(username, "Delete template", []string{"remove", templateID})
 			if res.Err != nil || res.ExitCode != 0 || res.TimedOut {
 				applog.Warnf("template deletion failed: code=%d timeout=%v err=%v", res.ExitCode, res.TimedOut, res.Err)
 				s.setFlash(w, "error", "Template deletion failed: "+res.Stderr)
@@ -1804,8 +1459,10 @@ func (s *Server) routes() {
 				http.Error(w, "value required", http.StatusBadRequest)
 				return
 			}
-			res := s.runner.Run(username, 5_000_000_000, "context", val)
-			s.cmdStore.Append(username, "Set context", []string{"context", val})
+			// Each operator must be its own argument; there is no shell to split them
+			args := append([]string{"context"}, strings.Fields(val)...)
+			res := s.runner.Run(username, 5_000_000_000, args...)
+			s.cmdStore.Append(username, "Set context", args)
 			if res.Err != nil && !res.TimedOut {
 				s.setFlash(w, "error", "Failed to set context")
 				http.Redirect(w, r, "/context", http.StatusSeeOther)
@@ -1983,10 +1640,10 @@ func (s *Server) routes() {
 			}
 		}
 		if project != "" {
-			args = append(args, "project:"+quoteIfNeeded(project))
+			args = append(args, "project:"+project)
 		}
 		if due != "" {
-			args = append(args, "due:"+quoteIfNeeded(due))
+			args = append(args, "due:"+due)
 		}
 		// Template support
 		if templateID := strings.TrimSpace(r.FormValue("template")); templateID != "" {
@@ -2076,27 +1733,7 @@ func (s *Server) routes() {
 				return
 			}
 			username, _ := auth.UsernameFromRequest(r)
-			res := s.runner.Run(username, 5*time.Second, "export")
-
-			if res.Err != nil || res.ExitCode != 0 {
-				http.Error(w, "Failed to fetch task", http.StatusBadGateway)
-				return
-			}
-
-			tasks, ok := decodeTasksJSONFlexible(res.Stdout)
-			if !ok {
-				http.Error(w, "Failed to parse tasks", http.StatusInternalServerError)
-				return
-			}
-
-			var task map[string]any
-			for _, t := range tasks {
-				if str(firstOf(t, "id", "ID")) == id {
-					task = t
-					break
-				}
-			}
-
+			task := s.findTask(username, id, id)
 			if task == nil {
 				http.Error(w, "Task not found", http.StatusNotFound)
 				return
@@ -2151,55 +1788,9 @@ func (s *Server) routes() {
 			}
 			username, _ := auth.UsernameFromRequest(r)
 
-			var task map[string]any
-
-			// Try export first (gets all non-resolved tasks)
-			res := s.runner.Run(username, 5*time.Second, "export")
-			if res.Err == nil && res.ExitCode == 0 && !res.TimedOut {
-				if tasks, ok := decodeTasksJSONFlexible(res.Stdout); ok {
-					for _, t := range tasks {
-						taskID := str(firstOf(t, "id", "ID", "Id", "uuid", "UUID"))
-						if taskID == id {
-							task = t
-							break
-						}
-					}
-				}
-			}
-
-			// Fallback 1: try dstask <id> directly (shows single task details, works for any status)
+			task := s.findTask(username, id, id)
 			if task == nil {
-				showRes := s.runner.Run(username, 5*time.Second, id)
-				if showRes.Err == nil && showRes.ExitCode == 0 && !showRes.TimedOut {
-					if tasks, ok := decodeTasksJSONFlexible(showRes.Stdout); ok && len(tasks) > 0 {
-						task = tasks[0]
-					} else {
-						// If JSON parsing fails, log for debugging
-						applog.Warnf("task %s: JSON parse failed from 'dstask %s', stdout=%q", id, id, truncate(showRes.Stdout, 200))
-					}
-				} else {
-					applog.Warnf("task %s: 'dstask %s' failed, code=%d err=%v stderr=%q", id, id, showRes.ExitCode, showRes.Err, truncate(showRes.Stderr, 200))
-				}
-			}
-
-			// Fallback 2: try show-resolved in case task is resolved and not in export
-			if task == nil {
-				resolvedRes := s.runner.Run(username, 5*time.Second, "show-resolved")
-				if resolvedRes.Err == nil && resolvedRes.ExitCode == 0 && !resolvedRes.TimedOut {
-					if tasks, ok := decodeTasksJSONFlexible(resolvedRes.Stdout); ok {
-						for _, t := range tasks {
-							taskID := str(firstOf(t, "id", "ID", "Id", "uuid", "UUID"))
-							if taskID == id {
-								task = t
-								break
-							}
-						}
-					}
-				}
-			}
-
-			if task == nil {
-				applog.Warnf("task %s: not found in export, 'dstask %s', or show-resolved", id, id)
+				applog.Warnf("task %s: not found", id)
 				http.Error(w, "Task not found", http.StatusNotFound)
 				return
 			}
@@ -2214,35 +1805,15 @@ func (s *Server) routes() {
 			summary := trimQuotes(str(firstOf(task, "summary", "Summary", "description", "Description")))
 			project := trimQuotes(str(firstOf(task, "project", "Project")))
 			priority := str(firstOf(task, "priority", "Priority"))
-			dueValue := sanitizeDueValue(trimQuotes(str(firstOf(task, "due", "Due", "dueDate", "DueDate"))))
 			notes := trimQuotes(str(firstOf(task, "notes", "annotations", "note")))
 
 			// Parse existing tags from task
 			existingTags := make(map[string]bool)
-			taskTags := firstOf(task, "tags", "Tags")
-			if tagList, ok := taskTags.([]any); ok {
-				for _, tag := range tagList {
-					if tagStr := str(tag); tagStr != "" {
-						existingTags[tagStr] = true
-					}
-				}
-			} else if tagStr := str(taskTags); tagStr != "" {
-				for _, tag := range strings.Split(tagStr, ", ") {
-					tag = strings.TrimSpace(tag)
-					if tag != "" {
-						existingTags[tag] = true
-					}
-				}
+			for _, tag := range taskTags(task) {
+				existingTags[tag] = true
 			}
 
-			// Parse due date to YYYY-MM-DD format if it's a date
-			dueDateValue := ""
-			if dueValue != "" {
-				if t := parseTimeOrZero(dueValue); !t.IsZero() {
-					dueDateValue = t.Format("2006-01-02")
-					dueValue = "" // Clear due field if we can parse it as date
-				}
-			}
+			dueDateValue, dueValue := taskDue(task)
 
 			hasProjectInSelect := false
 			for _, p := range projects {
@@ -2424,95 +1995,22 @@ func (s *Server) routes() {
 				return
 			}
 
-			project := strings.TrimSpace(r.FormValue("project"))
-			if ps := strings.TrimSpace(r.FormValue("projectSelect")); ps != "" {
-				project = ps
-			}
-			priority := strings.TrimSpace(r.FormValue("priority"))
-			dueDate := strings.TrimSpace(r.FormValue("dueDate"))
-			due := sanitizeDueValue(r.FormValue("due"))
-			if dueDate != "" {
-				due = sanitizeDueValue(dueDate)
-			}
-			notes := r.FormValue("notes") // Don't trim - preserve newlines
 			// Music mapping from form
 			mtype := strings.TrimSpace(r.FormValue("music_type"))
 			mname := strings.TrimSpace(r.FormValue("music_name"))
 			murl := strings.TrimSpace(r.FormValue("music_url"))
 			mpath := strings.TrimSpace(r.FormValue("music_path"))
 
-			// Build modify args: dstask <id> modify <summary> project: priority due: +tags
-			args := []string{id, "modify"}
-			// Summary tokens
-			args = append(args, summaryTokens(summary)...)
-			// Project
-			if project != "" {
-				args = append(args, "project:"+quoteIfNeeded(project))
-			}
-			// Priority
-			if priority != "" {
-				args = append(args, priority)
-			}
-			// Due
-			if due != "" {
-				args = append(args, "due:"+quoteIfNeeded(due))
-			}
-			// Tags from checkboxes
-			for _, t := range r.Form["tagsExisting"] {
-				t = strings.TrimSpace(t)
-				if t == "" {
-					continue
-				}
-				t = normalizeTag(t)
-				if !strings.HasPrefix(t, "+") {
-					args = append(args, "+"+t)
-				} else {
-					args = append(args, t)
-				}
-			}
-			// Additional tags
-			if tags := strings.TrimSpace(r.FormValue("tags")); tags != "" {
-				for _, t := range strings.Split(tags, ",") {
-					t = strings.TrimSpace(t)
-					if t == "" {
-						continue
-					}
-					t = normalizeTag(t)
-					if !strings.HasPrefix(t, "+") {
-						args = append(args, "+"+t)
-					} else {
-						args = append(args, t)
-					}
-				}
-			}
-
-			res := s.runner.Run(username, 10*time.Second, args...)
-			s.cmdStore.Append(username, "Edit task", args)
-			if res.Err != nil || res.ExitCode != 0 || res.TimedOut {
-				applog.Warnf("task edit failed: code=%d timeout=%v err=%v stderr=%q", res.ExitCode, res.TimedOut, res.Err, truncate(res.Stderr, 200))
-				// Strip ANSI codes from stderr before setting flash message
-				cleanStderr := stripANSI(res.Stderr)
-				if cleanStderr != "" {
-					s.setFlash(w, "error", "Task update failed: "+cleanStderr)
-				} else {
-					s.setFlash(w, "error", "Task update failed")
-				}
-				http.Redirect(w, r, "/tasks/"+id+"/edit", http.StatusSeeOther)
+			task := s.findTask(username, id, id)
+			if task == nil {
+				http.Error(w, "Task not found", http.StatusNotFound)
 				return
 			}
-			// Update notes if provided
-			notesUpdateSuccess := true
-			if strings.TrimSpace(notes) != "" {
-				applog.Infof("attempting to update notes for task %s, notes length: %d, first 100 chars: %q", id, len(notes), truncate(notes, 100))
-
-				// Use direct YAML file editing method (most reliable for multi-line notes)
-				if err := s.runner.UpdateTaskNotesDirectly(username, id, notes); err != nil {
-					applog.Warnf("task note update failed: %v", err)
-					notesUpdateSuccess = false
-				} else {
-					s.cmdStore.Append(username, "Edit task notes", []string{"note", id})
-					applog.Infof("task note update succeeded (notes saved directly to YAML file)")
-				}
+			if err := s.applyEdit(username, id, "Edit task", r.Form, task); err != nil {
+				applog.Warnf("task edit failed: %v", err)
+				s.setFlash(w, "error", "Task update failed: "+err.Error())
+				http.Redirect(w, r, "/tasks/"+id+"/edit", http.StatusSeeOther)
+				return
 			}
 			// Save music mapping based on form
 			if mtype != "" {
@@ -2535,11 +2033,7 @@ func (s *Server) routes() {
 				}
 			}
 			s.autoSync(username)
-			if notesUpdateSuccess {
-				s.setFlash(w, "success", "Task updated successfully")
-			} else {
-				s.setFlash(w, "warning", "Task updated, but notes update may have failed. Check the task to verify.")
-			}
+			s.setFlash(w, "success", "Task updated successfully")
 			// Redirect to return_to from form if available, otherwise try referer, otherwise /open
 			returnTo := strings.TrimSpace(r.FormValue("return_to"))
 			if returnTo == "" {
@@ -2657,13 +2151,13 @@ func (s *Server) routes() {
 
 		args := []string{"modify"}
 		if project != "" {
-			args = append(args, "project:"+quoteIfNeeded(project))
+			args = append(args, "project:"+project)
 		}
 		if priority != "" {
 			args = append(args, priority)
 		}
 		if due != "" {
-			args = append(args, "due:"+quoteIfNeeded(due))
+			args = append(args, "due:"+due)
 		}
 		if addTags != "" {
 			for _, t := range strings.Split(addTags, ",") {

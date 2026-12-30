@@ -1,0 +1,178 @@
+package server
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+// newDstaskServer runs the server against the real dstask binary and an empty
+// repository. A stub accepts any command and cannot detect wrong arguments.
+func newDstaskServer(t *testing.T) (h http.Handler, post func(path string, form url.Values), run func(args ...string) string) {
+	t.Helper()
+	bin := os.Getenv("DSTWEB_DSTASK_BIN")
+	if bin == "" {
+		bin = "dstask"
+	}
+	bin, err := exec.LookPath(bin)
+	if err != nil {
+		t.Skip("dstask not installed")
+	}
+	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"} {
+		t.Setenv(k, "Test")
+	}
+	for _, k := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
+		t.Setenv(k, "test@example.com")
+	}
+	t.Setenv("DSTASK_GIT_REPO", "")
+	os.Unsetenv("DSTASK_GIT_REPO")
+	t.Setenv("DSTASK_CONTEXT", "")
+	os.Unsetenv("DSTASK_CONTEXT")
+
+	home := t.TempDir()
+	repo := filepath.Join(home, ".dstask")
+	if out, err := exec.Command("git", "init", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	s := newTestServerWithStub(t, bin, home)
+	h = s.Handler()
+	post = func(path string, form url.Values) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		req.SetBasicAuth("admin", "admin")
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		if rr.Code != http.StatusSeeOther {
+			t.Fatalf("POST %s: status %d: %s", path, rr.Code, rr.Body.String())
+		}
+		for _, c := range rr.Result().Cookies() {
+			if c.Name == "flash" && strings.HasPrefix(c.Value, "error") {
+				t.Fatalf("POST %s: %s", path, c.Value)
+			}
+		}
+	}
+	run = func(args ...string) string {
+		t.Helper()
+		res := s.runner.Run("admin", 10*time.Second, args...)
+		if res.Err != nil {
+			t.Fatalf("dstask %v: %v: %s", args, res.Err, res.Stderr)
+		}
+		return res.Stdout
+	}
+	return h, post, run
+}
+
+func TestDstask_EditTask(t *testing.T) {
+	_, post, run := newDstaskServer(t)
+	post("/tasks", url.Values{"summary": {"Alpha"}, "tags": {"work,home"}, "project": {"my project"}, "due": {"2027-01-01"}})
+
+	task := findByID(run("1"), "1")
+	if task == nil || str(task["project"]) != "my project" {
+		t.Fatalf("unexpected task after creation: %v", task)
+	}
+
+	post("/tasks/1/edit", url.Values{"summary": {"Beta and/or +gamma"}, "tagsExisting": {"work"}, "tags": {""},
+		"projectSelect": {""}, "project": {""}, "dueDate": {""}, "due": {""}, "notes": {"line 1\r\nline 2: \"x\""}})
+	task = findByID(run("1"), "1")
+	date, text := taskDue(task)
+	if str(task["summary"]) != "Beta and/or +gamma" || !reflect.DeepEqual(taskTags(task), []string{"work"}) ||
+		str(task["project"]) != "" || date+text != "" || str(task["notes"]) != "line 1\nline 2: \"x\"" {
+		t.Fatalf("edit not applied: %v", task)
+	}
+
+	post("/tasks/1/edit", url.Values{"summary": {"Beta and/or +gamma"}, "notes": {""}})
+	task = findByID(run("1"), "1")
+	if str(task["notes"]) != "" || !reflect.DeepEqual(taskTags(task), []string{"work"}) {
+		t.Fatalf("notes not cleared or tags changed: %v", task)
+	}
+	if status := run("git", "status", "--porcelain"); strings.TrimSpace(status) != "" {
+		t.Fatalf("uncommitted changes: %s", status)
+	}
+}
+
+func TestDstask_EditAndDeleteTemplate(t *testing.T) {
+	_, post, run := newDstaskServer(t)
+	post("/templates", url.Values{"summary": {"Old"}, "tags": {"x"}})
+	post("/templates/1/edit", url.Values{"summary": {"New"}, "tags": {"y"}, "project": {"demo"}, "due": {""}})
+
+	tasks, _ := decodeTasksJSONFlexible(run("show-templates"))
+	if len(tasks) != 1 || str(tasks[0]["summary"]) != "New" || str(tasks[0]["project"]) != "demo" ||
+		!reflect.DeepEqual(taskTags(tasks[0]), []string{"y"}) {
+		t.Fatalf("unexpected templates: %v", tasks)
+	}
+	post("/templates/1/delete", nil)
+	if tasks, _ := decodeTasksJSONFlexible(run("show-templates")); len(tasks) != 0 {
+		t.Fatalf("template not deleted: %v", tasks)
+	}
+}
+
+func TestDstask_ContextWithSeveralOperators(t *testing.T) {
+	_, post, run := newDstaskServer(t)
+	run("add", "Alpha", "+work", "project:demo")
+	run("add", "Beta", "+work")
+	post("/context", url.Values{"value": {"+work project:demo"}})
+	tasks, _ := decodeTasksJSONFlexible(run("next"))
+	if len(tasks) != 1 || str(tasks[0]["summary"]) != "Alpha" {
+		t.Fatalf("context not applied: %v", tasks)
+	}
+}
+
+func TestDstask_Lists(t *testing.T) {
+	h, _, run := newDstaskServer(t)
+	get := func(path string) string {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.SetBasicAuth("admin", "admin")
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("GET %s: status %d", path, rr.Code)
+		}
+		return rr.Body.String()
+	}
+	// "export" is no dstask command but a text filter
+	run("add", "Plan the export")
+	run("add", "Buy milk", "https://example.com/milk")
+	run("add", "Paint wall")
+	run("add", "Old thing")
+	run("start", "3")
+	run("done", "4")
+
+	cases := []struct {
+		path      string
+		want, not []string
+	}{
+		{"/open?html=1", []string{"Plan the export", "Buy milk", "Paint wall"}, []string{"Old thing"}},
+		{"/next?html=1", []string{"Plan the export", "Buy milk", "Paint wall"}, []string{"Old thing"}},
+		{"/open?html=1&q=milk", []string{"Buy milk"}, []string{"Plan the export", "Paint wall"}},
+		{"/open?html=1&q=nothing", []string{"<table"}, []string{"Plan the export", "&#34;uuid&#34;"}},
+		{"/active?html=1", []string{"Paint wall"}, []string{"Buy milk"}},
+		{"/paused?html=1", []string{"<table"}, []string{"Buy milk"}},
+		{"/resolved?html=1", []string{"Old thing"}, []string{"Buy milk"}},
+		{"/tasks/2/open", []string{`href="https://example.com/milk"`}, nil},
+		{"/tasks/2/edit", []string{`value="Buy milk https://example.com/milk"`}, nil},
+	}
+	for _, tc := range cases {
+		body := get(tc.path)
+		// The command log repeats task texts
+		body, _, _ = strings.Cut(body, `<div class="cmdlog">`)
+		for _, s := range tc.want {
+			if !strings.Contains(body, s) {
+				t.Errorf("%s: missing %q", tc.path, s)
+			}
+		}
+		for _, s := range tc.not {
+			if strings.Contains(body, s) {
+				t.Errorf("%s: unexpected %q", tc.path, s)
+			}
+		}
+	}
+}

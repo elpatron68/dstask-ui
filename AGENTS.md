@@ -27,6 +27,8 @@ and macOS 26 refuses to start them.
 | `cmd/dstask-web/` | Entry point: config, users, startup checks, HTTP server |
 | `internal/server/server.go` | Base layout, all routes (`routes()`), flash, CSRF token, auto sync |
 | `internal/server/csrf.go` | Cross-origin check for state-changing requests |
+| `internal/server/tasklist.go` | Shared handler for all task lists |
+| `internal/server/taskedit.go` | Turns edit forms into `dstask modify` operators and field changes |
 | `internal/server/render.go` | Task, project and plain-text list rendering, pagination |
 | `internal/server/util.go` | Parsing dstask output, filters, sorting, due dates, Markdown |
 | `internal/dstask/` | Runs the `dstask` binary; Git remote/clone/upstream; startup checks |
@@ -59,8 +61,14 @@ HTML, CSS and JS are Go string templates. There is no frontend build step; keep 
 
 ## Pitfalls
 
-- `dstask note` opens an editor, so `UpdateTaskNotesDirectly` edits the task YAML
-  and commits it with Git itself.
+- `dstask modify` cannot change the summary, and `dstask note` only appends. Edits of
+  summary and notes go through `UpdateTaskFields`, which edits the task YAML and commits
+  it with Git itself.
+- dstask treats unknown commands as text filters and still exits with 0. There is no
+  `delete` (use `remove`) and no `export` (list commands print JSON without a TTY).
+- Pass each operator as its own argument and add no quotes. Attributes are only removed
+  by explicit operators: `-tag`, `-project:x`, `due:none`.
+- Cover new commands in `dstask_integration_test.go`, which runs the real binary.
 - dstask output varies (JSON, wrapped JSON, plain text). Reuse the parsers in
   `util.go`, and extend `util_test.go` when changing them.
 - Flash text also carries the `__MUSIC_START__name|url|id=…|vol=…` and

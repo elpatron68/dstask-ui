@@ -21,7 +21,7 @@ This section walks you through installation, configuration, first launch, repo s
 
 ### Requirements
 - Go >= 1.22
-- `dstask` installed (Linux/macOS via package manager; Windows e.g. `C:\tools\dstask.exe`)
+- `dstask` >= 1.2 installed (Linux/macOS via package manager; Windows e.g. `C:\tools\dstask.exe`)
 - `git` installed (for the `.dstask` Git repository)
 
 ### Build
@@ -156,7 +156,7 @@ git -C "$HOME/.dstask" branch --set-upstream-to=origin/main main
 ## Prerequisites
 
 - Go >= 1.22
-- `dstask` installed (on Windows e.g. `C:\tools\dstask.exe`)
+- `dstask` >= 1.2 installed (on Windows e.g. `C:\tools\dstask.exe`)
 - Git for the `.dstask` repo
 
 ## Build
