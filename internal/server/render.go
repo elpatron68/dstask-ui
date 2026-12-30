@@ -155,11 +155,9 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
 	t := template.Must(s.layoutTpl.Clone())
 	// load per-user music map to flag tasks with stream linkage (used later when building rows)
 	username, _ := auth.UsernameFromRequest(r)
-	musicSet := map[string]struct{}{}
+	stations := map[string]music.TaskMusic{}
 	if m, _, err := music.LoadForUser(s.cfg, username); err == nil && m != nil && m.Tasks != nil {
-		for tid := range m.Tasks {
-			musicSet[tid] = struct{}{}
-		}
+		stations = m.Tasks
 	}
 	// sorting
 	sortKey := r.URL.Query().Get("sort")
@@ -184,6 +182,8 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
 	}
 	_, _ = t.New("content").Parse(`
 <h2>{{.Title}}</h2>
+{{if .Context}}<div class="context">Context <strong>{{.Context}}</strong> is active, other tasks are hidden. <a href="/context">Change</a>
+  <form method="post" action="/context"><button type="submit" name="clear" value="1">Clear</button></form></div>{{end}}
 <form method="get" style="margin-bottom:8px">
   <input type="hidden" name="html" value="1"/>
   <input name="q" value="{{.Q}}" placeholder="+tag -tag +team:* project:foo text" title="+tag, -tag, +prefix* (tags starting with prefix), +* (any tag), -* (no tag), project:name, project:&quot;two words&quot;, -project:name, text" style="width:40%" />
@@ -222,57 +222,66 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
 {{else if not .Rows}}<p>No matching tasks.</p>{{end}}
 <table border="1" cellpadding="4" cellspacing="0">
   <thead><tr>
-    <th style="width:28px;"></th>
-    <th style="width:64px;"><a href="{{.Sort.ID}}">ID</a></th>
-    <th style="width:90px;"><a href="{{.Sort.Status}}">Status</a></th>
+    {{if not .Resolved}}<th style="width:28px;"></th>
+    <th style="width:48px;" class="wide"><a href="{{.Sort.ID}}">ID</a></th>{{end}}
+    <th style="width:80px;" class="wide"><a href="{{.Sort.Status}}">Status</a></th>
     <th><a href="{{.Sort.Summary}}">Summary</a></th>
-    <th><a href="{{.Sort.Project}}">Project</a></th>
-    <th style="width:80px;"><a href="{{.Sort.Priority}}">Priority</a></th>
-    <th style="width:140px;"><a href="{{.Sort.Due}}">Due</a></th>
-    <th style="width:220px;"><a href="{{.Sort.Tags}}">Tags</a></th>
-    <th style="width:160px;"><a href="{{.Sort.Created}}">Created</a></th>
-    <th style="width:160px;"><a href="{{.Sort.Resolved}}">Resolved</a></th>
-    <th style="width:90px;"><a href="{{.Sort.Age}}">Age</a></th>
-    <th style="width:220px;">Aktionen</th>
+    <th class="wide"><a href="{{.Sort.Project}}">Project</a></th>
+    <th style="width:64px;"><a href="{{.Sort.Priority}}">Priority</a></th>
+    <th style="width:90px;"><a href="{{.Sort.Due}}">Due</a></th>
+    <th style="width:220px;" class="wide"><a href="{{.Sort.Tags}}">Tags</a></th>
+    {{if .Resolved}}<th style="width:140px;"><a href="{{.Sort.Resolved}}">Resolved</a></th>{{end}}
+    <th style="width:56px;" class="wide"><a href="{{.Sort.Age}}">Age</a></th>
+    {{if not .Resolved}}<th class="act">Actions</th>{{end}}
   </tr></thead>
   <tbody>
   {{range .Rows}}
     <tr>
-      <td><input type="checkbox" name="ids" value="{{index . "id"}}" form="batchForm"/></td>
-      <td>{{index . "id"}}{{if .hasMusic}} <span title="Music assigned">🎵</span>{{end}}{{if .hasNotes}} 
-        <span class="hovercard"><span class="label" title="Show notes">📝</span>
-          <div class="card"><div class="notes-content">{{renderMarkdown (index . "notes")}}</div></div>
-        </span>
-      {{end}}</td>
-      <td><span class="badge status {{index . "status"}}" title="{{index . "status"}}">{{index . "status"}}</span></td>
-      <td style="white-space:pre-wrap;">{{linkifyURLs (index . "summary")}}</td>
-      <td>{{index . "project"}}</td>
-      <td><span class="badge prio {{index . "priority"}}" title="{{index . "priority"}}">{{index . "priority"}}</span></td>
-      <td class="due {{if .overdue}}overdue{{end}}">{{index . "due"}}</td>
-      <td>
-        {{- $tags := index . "tags" -}}
-        {{- if $tags -}}
-          {{- range (split $tags ", ") -}}<span class="pill" title="tag">{{.}}</span>{{- end -}}
-        {{- end -}}
-      </td>
-      <td><code>{{index . "created"}}</code></td>
-      <td><code>{{index . "resolved"}}</code></td>
-      <td>{{index . "age"}}</td>
-      <td>
-        <form method="get" action="/tasks/{{index . "id"}}/edit" style="display:inline"><button type="submit" title="Edit task details">edit</button></form>
-         · <form method="post" action="/tasks/{{index . "id"}}/start" style="display:inline"><button type="submit" {{if not .canStart}}disabled{{end}} title="Mark task as active">start</button></form>
-         · <form method="post" action="/tasks/{{index . "id"}}/done" style="display:inline"><button type="submit" {{if not .canDone}}disabled{{end}} title="Mark task as completed/resolved">done</button>
-           <input type="hidden" name="note"/><button type="submit" {{if not .canDone}}disabled{{end}} title="Mark task as completed and add a closing note" onclick="var n = prompt('Closing note:'); if (n === null) { return false; } this.form.note.value = n;">done + note</button></form>
-         · <form method="post" action="/tasks/{{index . "id"}}/stop" style="display:inline"><button type="submit" {{if not .canStop}}disabled{{end}} title="Pause/stop the task">stop</button></form>
-         · <form method="post" action="/tasks/{{index . "id"}}/remove" style="display:inline" onsubmit="return confirm('Are you sure you want to delete this task?');"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"/><button type="submit" title="Delete the task">remove</button></form>
-         {{if .hasURLs}} · <a href="/tasks/{{index . "id"}}/open" title="View and open URLs from this task">open</a>{{end}}
-      </td>
+      {{if not $.Resolved}}<td><input type="checkbox" name="ids" value="{{.id}}" form="batchForm" aria-label="Select task {{.id}}"/></td>
+      <td class="wide">{{.id}}</td>{{end}}
+      <td class="wide"><span class="badge status {{.status}}">{{.status}}</span></td>
+      <td style="white-space:pre-wrap;overflow-wrap:anywhere;">{{summaryHTML .id .summary}}{{$id := .id}}{{with .station}} <button type="button" class="play-station" title="Play {{.Name}}" data-id="{{$id}}" data-name="{{.Name}}" data-url="{{.URL}}" data-vol="{{.Volume}}" data-muted="{{.Muted}}">🎵</button>{{end}}{{if .hasNotes}} <span class="hovercard" style="white-space:normal;"><span class="label" title="Show notes">📝</span>
+          <div class="card"><div class="notes-content">{{renderMarkdown .notes}}</div></div>
+        </span>{{end}}</td>
+      <td class="wide">{{with .project}}<a class="filter" href="{{call $.FilterURL (projectOp .)}}" title="Filter by this project">{{.}}</a>{{end}}</td>
+      <td><span class="badge prio {{.priority}}">{{.priority}}</span></td>
+      <td class="due {{if .overdue}}overdue{{end}}">{{.due}}</td>
+      <td class="wide">{{if .tags}}{{range (split .tags ", ")}}<a class="pill" href="{{call $.FilterURL (print "+" .)}}" title="Filter by this tag">{{.}}</a>{{end}}{{end}}</td>
+      {{if $.Resolved}}<td>{{.resolved}}</td>{{end}}
+      <td class="wide" title="Created {{.created}}">{{with .age}}{{.}} d{{end}}</td>
+      {{if not $.Resolved}}<td><div class="actions">
+        {{if .canStop}}<form method="post" action="/tasks/{{.id}}/stop"><button type="submit" title="Pause the task">stop</button></form>
+        {{else}}<form method="post" action="/tasks/{{.id}}/start"><button type="submit" {{if not .canStart}}disabled{{end}} title="Mark task as active">start</button></form>{{end}}
+        <form method="post" action="/tasks/{{.id}}/done"><button type="submit" {{if not .canDone}}disabled{{end}} title="Mark task as completed">done</button></form>
+        <details class="menu"><summary title="More actions" aria-label="More actions">…</summary><div class="items">
+          <a href="/tasks/{{.id}}/edit">edit</a>
+          {{if .canDone}}<form method="post" action="/tasks/{{.id}}/done" onsubmit="return askNote(this, 'Closing note:');"><input type="hidden" name="note"/><button type="submit">done + note</button></form>{{end}}
+          <form method="post" action="/tasks/{{.id}}/note" onsubmit="return askNote(this, 'Note:');"><input type="hidden" name="note"/><button type="submit">add note</button></form>
+          {{if .hasURLs}}<a href="/tasks/{{.id}}/open">open links</a>{{end}}
+          <form method="post" action="/tasks/{{.id}}/remove" onsubmit="return confirm('Are you sure you want to delete this task?');"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"/><button type="submit" class="danger">remove</button></form>
+        </div></details>
+      </div></td>{{end}}
     </tr>
-    
   {{end}}
   </tbody>
 </table>
-<form id="batchForm" method="post" action="/tasks/batch" style="margin-top:8px;" onsubmit="var action = this.action.value; if ((action === 'remove' || action === 'done') && !confirm('Are you sure you want to ' + action + ' the selected tasks?')) { return false; }">
+<script>
+function askNote(form, label){
+  var n = prompt(label);
+  if (n === null) { return false; }
+  form.note.value = n;
+  return true;
+}
+// Keep at most one action menu open, and close it with a click elsewhere or Escape
+(function(){
+  function closeMenus(except){
+    document.querySelectorAll('details.menu[open]').forEach(function(d){ if (d !== except) { d.open = false; } });
+  }
+  document.addEventListener('click', function(e){ closeMenus(e.target.closest('details.menu')); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') { closeMenus(null); } });
+})();
+</script>
+{{if not .Resolved}}<form id="batchForm" method="post" action="/tasks/batch" style="margin-top:8px;" onsubmit="var action = this.action.value; if ((action === 'remove' || action === 'done') && !confirm('Are you sure you want to ' + action + ' the selected tasks?')) { return false; }">
   <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"/>
   <label>Batch action:
     <select name="action" id="batchActionSelect">
@@ -285,7 +294,7 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
   </label>
   <label style="margin-left:8px;">Note: <input name="note" placeholder="for 'note', optional for 'done'"/></label>
   <button type="submit" style="margin-left:8px;">Apply</button>
-</form>
+</form>{{end}}
 {{if .Pagination}}
 <div style="margin-top:12px;padding:8px;border-top:1px solid #d0d7de;">
   <span>Showing {{.Pagination.CurrentPage}} of {{.Pagination.TotalPages}} pages ({{.Pagination.TotalRows}} total tasks)</span>
@@ -348,7 +357,7 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
 			mm["resolved"] = formatDateShort(rs)
 		}
 		if ds, ok := m["due"]; ok {
-			mm["due"] = formatDateShort(ds)
+			mm["due"] = formatDue(ds)
 		}
 		mm["canStart"] = canStart
 		mm["canStop"] = canStop
@@ -363,8 +372,8 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
 			mm["overdue"] = isOverdue(due)
 		}
 		if id, ok := m["id"]; ok {
-			if _, ok2 := musicSet[id]; ok2 {
-				mm["hasMusic"] = true
+			if t, ok := stations[id]; ok && t.URL != "" {
+				mm["station"] = map[string]any{"Name": t.Name, "URL": t.URL, "Volume": stationVolume(t), "Muted": t.Muted}
 			}
 		}
 		rowsAny = append(rowsAny, mm)
@@ -417,7 +426,9 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
 		"Flash":      s.getFlash(r),
 		"ShowCmdLog": show, "CmdEntries": entries, "MoreURL": moreURL, "CanShowMore": canMore, "ReturnURL": ret,
 		"DueFilters": dueFilters, "DueFilterDate": q.Get("dueFilterDate"), "DueFilterTo": q.Get("dueFilterTo"),
-		"Priorities": priorityOptions, "FilterError": filterError, "CSRFToken": csrfToken,
+		"Priorities": priorityOptions, "FilterError": filterError, "Resolved": r.URL.Path == "/resolved", "Context": s.activeContext(r, username),
+		"FilterURL":  func(operator string) string { return filterURL(r, operator) },
+		"CSRFToken":  csrfToken,
 		"Pagination": pagination,
 		"Sort": map[string]string{
 			"ID": mk("id"), "Status": mk("status"), "Summary": mk("summary"), "Project": mk("project"), "Priority": mk("priority"), "Due": mk("due"), "Tags": mk("tags"),
@@ -459,7 +470,7 @@ func (s *Server) renderProjectsTable(w http.ResponseWriter, r *http.Request, tit
   <tbody>
   {{range .Rows}}
     <tr>
-      <td>{{index . "name"}}</td>
+      <td><a class="filter" href="{{listURL (projectOp (index . "name"))}}" title="Show open tasks of this project">{{index . "name"}}</a></td>
       <td>{{index . "taskCount"}}</td>
       <td>{{index . "resolvedCount"}}</td>
       <td>{{index . "active"}}</td>

@@ -167,6 +167,8 @@ func activeFromPath(path string) string {
 		return "paused"
 	case strings.HasPrefix(path, "/resolved"):
 		return "resolved"
+	case strings.HasPrefix(path, "/tags"):
+		return "tags"
 	case strings.HasPrefix(path, "/projects"):
 		return "projects"
 	case strings.HasPrefix(path, "/templates"):
@@ -187,8 +189,10 @@ func activeFromPath(path string) string {
 		return "history"
 	case strings.HasPrefix(path, "/undo"):
 		return "undo"
-	default:
+	case path == "/":
 		return "home"
+	default:
+		return ""
 	}
 }
 
@@ -466,6 +470,11 @@ func isOverdue(due string) bool {
 }
 
 // formatDateShort returns a compact, readable datetime (YYYY-MM-DD HH:MM) if parseable
+// formatDue formats a due date. dstask stores midnight for dates without time.
+func formatDue(s string) string {
+	return strings.TrimSuffix(formatDateShort(s), " 00:00")
+}
+
 func formatDateShort(s string) string {
 	t := parseTimeOrZero(s)
 	if t.IsZero() {
@@ -660,6 +669,12 @@ func extractURLs(text string) []string {
 // linkifyURLs converts URLs in text to HTML anchor tags.
 // Returns html/template.HTML to prevent escaping of the HTML tags.
 func linkifyURLs(text string) template.HTML {
+	return linkify(text, template.HTMLEscapeString)
+}
+
+// linkify converts URLs in text to anchor tags. plain renders the text between
+// them and must return safe HTML.
+func linkify(text string, plain func(string) string) template.HTML {
 	if text == "" {
 		return template.HTML("")
 	}
@@ -686,7 +701,7 @@ func linkifyURLs(text string) template.HTML {
 
 	if len(urls) == 0 {
 		// No URLs found, escape and return as-is
-		return template.HTML(template.HTMLEscapeString(text))
+		return template.HTML(plain(text))
 	}
 
 	// Build result with linkified URLs
@@ -695,7 +710,7 @@ func linkifyURLs(text string) template.HTML {
 	for _, u := range urls {
 		// Add text before URL (escaped)
 		if u.start > lastEnd {
-			result.WriteString(template.HTMLEscapeString(text[lastEnd:u.start]))
+			result.WriteString(plain(text[lastEnd:u.start]))
 		}
 		// Add linkified URL
 		escapedURL := template.HTMLEscapeString(u.url)
@@ -708,7 +723,7 @@ func linkifyURLs(text string) template.HTML {
 	}
 	// Add remaining text after last URL (escaped)
 	if lastEnd < len(text) {
-		result.WriteString(template.HTMLEscapeString(text[lastEnd:]))
+		result.WriteString(plain(text[lastEnd:]))
 	}
 
 	return template.HTML(result.String())

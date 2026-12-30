@@ -153,7 +153,8 @@ git -C "$HOME/.dstask" branch --set-upstream-to=origin/main main
 - **Filters**: by tag (`+tag`, `-tag`, `+team:*`, `-*` for untagged), project, one or more priorities, due date (overdue, this/next week or month, range, no due date) and text. dstask evaluates them, so they behave as on the command line and are combined with the active context
 - **Templates**: List, create, edit, and delete task templates; create tasks from templates
 - **Undo**: Roll back the last action with the button in the navbar, or several changes at once on the history page
-- **Closing notes**: Add a note when completing a task (`done + note`), also for batch actions
+- **Quick filters**: click a tag or project in a list to filter by it; an active context is shown above the list
+- **Closing notes**: Add a note when completing a task (`done + note` in the `…` menu), also for batch actions
 - **Unorganised tasks**: List tasks without tags and project, regardless of the context
 - **Open URLs**: Extract and display clickable URLs from task summaries and notes; automatic URL linkification in task lists
 
@@ -209,7 +210,7 @@ $env:DSTWEB_PASS='admin'
 
 You can equally specify `.\bin	dstask-web.exe -listen 0.0.0.0:9000` on Windows.
 
-Streams are always proxied through `/music/proxy`, so browsers receive audio from the same origin and difficult referer/CORS requirements of public radio services are handled by the server.
+Streams are proxied through `/music/proxy`, so browsers receive audio from the same origin and difficult referer/CORS requirements of public radio services are handled by the server. If the proxy cannot play a station, the browser requests it directly from the station. The play button offers the station of a running task.
 
 ## Configuration (`config.yaml`)
 
@@ -322,6 +323,7 @@ git branch --set-upstream-to=<remote>/<branch> master
 - `/tasks/action` (form UI), `POST /tasks/submit`
 - `POST /tasks/batch` (batch actions for selected IDs)
 - `/music/proxy?url=…` (server-side audio proxy with referer passthrough)
+- `/music/active` (GET station of a running task, 204 if there is none)
 - `/music/tasks/{id}` (GET latest mapping, PUT updates from stream player)
 - `/templates` (GET list, POST create), `/templates/new` (form), `/templates/{id}/edit` (GET form, POST update), `POST /templates/{id}/delete`
 - `/history` (latest changes with undo buttons)
