@@ -28,6 +28,7 @@ and macOS 26 refuses to start them.
 | `internal/server/server.go` | Base layout, all routes (`routes()`), flash, CSRF token, auto sync |
 | `internal/server/csrf.go` | Cross-origin check for state-changing requests |
 | `internal/server/tasklist.go` | Shared handler for all task lists |
+| `internal/server/actions.go` | Arguments for task actions, history page, undo |
 | `internal/server/filter.go` | Turns the filter form into dstask operators; dstask does the filtering |
 | `internal/server/taskedit.go` | Turns edit forms into `dstask modify` operators and field changes |
 | `internal/server/render.go` | Task, project and plain-text list rendering, pagination |
@@ -67,6 +68,9 @@ HTML, CSS and JS are Go string templates. There is no frontend build step; keep 
   it with Git itself.
 - dstask treats unknown commands as text filters and still exits with 0. There is no
   `delete` (use `remove`) and no `export` (list commands print JSON without a TTY).
+- Free text passed to dstask can be read as ID, operator or command. Use `taskActionArgs` for
+  notes; it adds a leading space that prevents this.
+- `dstask undo N` fails at merge commits and can stop halfway. Use `Runner.Undo`.
 - Pass each operator as its own argument and add no quotes. Attributes are only removed
   by explicit operators: `-tag`, `-project:x`, `due:none`.
 - Cover new commands in `dstask_integration_test.go`, which runs the real binary.

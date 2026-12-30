@@ -150,7 +150,9 @@ git -C "$HOME/.dstask" branch --set-upstream-to=origin/main main
 - Batch actions with multi-select (start/stop/done/remove/note)
 - **Filters**: by tag (`+tag`, `-tag`, `+team:*`, `-*` for untagged), project, one or more priorities, due date (overdue, this/next week or month, range, no due date) and text. dstask evaluates them, so they behave as on the command line and are combined with the active context
 - **Templates**: List, create, edit, and delete task templates; create tasks from templates
-- **Undo**: Roll back last action via `dstask undo` button in navbar
+- **Undo**: Roll back the last action with the button in the navbar, or several changes at once on the history page
+- **Closing notes**: Add a note when completing a task (`done + note`), also for batch actions
+- **Unorganised tasks**: List tasks without tags and project, regardless of the context
 - **Open URLs**: Extract and display clickable URLs from task summaries and notes; automatic URL linkification in task lists
 
 ## Prerequisites
@@ -302,7 +304,7 @@ git branch --set-upstream-to=<remote>/<branch> master
 ## Endpoints
 
 - `/` home
-- `/next`, `/open`, `/active`, `/paused`, `/resolved` (plaintext)
+- `/next`, `/open`, `/active`, `/paused`, `/unorganised`, `/resolved` (plaintext)
   - HTML view: `?html=1` (e.g. `/open?html=1`)
   - Filters: `q` (tags, projects, text), `priority` (repeatable), `dueFilterType` with `dueFilterDate` and `dueFilterTo`
     - without date: `overdue`, `this-week`, `next-week`, `this-month`, `next-month`, `none`, `any`
@@ -312,14 +314,15 @@ git branch --set-upstream-to=<remote>/<branch> master
 - `/context` (GET shows, POST sets or clears with `none`)
 - `/tasks/new` (form), `POST /tasks` (create)
   - Template support: `?template={id}` to pre-select a template
-- `POST /tasks/{id}/{action}` with action in `{start,stop,done,remove,log,note}`; for `note`, provide field `note`
+- `POST /tasks/{id}/{action}` with action in `{start,stop,done,remove,log,note}`; field `note` is required for `note` and optional for `done`
 - `GET /tasks/{id}/open` (display URLs extracted from task summary/notes)
 - `/tasks/action` (form UI), `POST /tasks/submit`
 - `POST /tasks/batch` (batch actions for selected IDs)
 - `/music/proxy?url=…` (server-side audio proxy with referer passthrough)
 - `/music/tasks/{id}` (GET latest mapping, PUT updates from stream player)
 - `/templates` (GET list, POST create), `/templates/new` (form), `/templates/{id}/edit` (GET form, POST update), `POST /templates/{id}/delete`
-- `POST /undo` (roll back last action)
+- `/history` (latest changes with undo buttons)
+- `POST /undo` (roll back the last action, or the latest `steps` changes; with `head`, only if that commit is still the latest)
 - `/version`, `/sync` (GET info, POST run)
 
 ### Command log footer
