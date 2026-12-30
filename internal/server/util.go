@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gomarkdown/markdown"
+	"github.com/microcosm-cc/bluemonday"
 )
 
 func str(v any) string {
@@ -1000,6 +1001,12 @@ func linkifyURLs(text string) template.HTML {
 	return template.HTML(result.String())
 }
 
+// markdownPolicy is applied to the rendered HTML, not the Markdown source: the
+// renderer also writes unescaped input into attributes (code block language,
+// heading IDs), which its own SkipHTML/Safelink flags do not cover.
+// The policy is safe for concurrent use once built.
+var markdownPolicy = bluemonday.UGCPolicy()
+
 // renderMarkdown konvertiert Markdown-Text zu HTML und gibt es als template.HTML zurück,
 // damit es nicht noch einmal escaped wird.
 func renderMarkdown(text string) template.HTML {
@@ -1008,5 +1015,5 @@ func renderMarkdown(text string) template.HTML {
 	}
 	// Konvertiere Markdown zu HTML
 	html := markdown.ToHTML([]byte(text), nil, nil)
-	return template.HTML(html)
+	return template.HTML(markdownPolicy.SanitizeBytes(html))
 }

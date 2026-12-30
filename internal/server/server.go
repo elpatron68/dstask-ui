@@ -390,6 +390,8 @@ table, th, td, table pre {font-size:13px}
     var idx = t.indexOf('__MUSIC_START__');
     if(idx >= 0){
       var p = t.slice(idx).replace('__MUSIC_START__','');
+      // The token ends at the first newline; the visible message follows
+      p = p.split('\n')[0];
       var i = p.indexOf('|');
       var name = '';
       var url = '';
@@ -2987,12 +2989,20 @@ func (s *Server) footerData(r *http.Request, username string) (show bool, entrie
 // flash support
 type flash struct{ Type, Text string }
 
+const maxFlashCookieLen = 3500
+
 func (s *Server) setFlash(w http.ResponseWriter, typ, text string) {
 	if typ == "" {
 		typ = "info"
 	}
+	// Browsers drop cookies above ~4 KB, so shorten long messages (e.g. stderr output)
+	value := url.QueryEscape(typ + "|" + text)
+	for runes := []rune(text); len(value) > maxFlashCookieLen && len(runes) > 0; {
+		runes = runes[:len(runes)*9/10]
+		value = url.QueryEscape(typ + "|" + string(runes) + "...")
+	}
 	// simple cookie, short-lived
-	http.SetCookie(w, &http.Cookie{Name: "flash", Value: urlQueryEscape(typ + "|" + text), Path: "/", MaxAge: 5})
+	http.SetCookie(w, &http.Cookie{Name: "flash", Value: value, Path: "/", MaxAge: 5})
 }
 
 func (s *Server) getFlash(r *http.Request) *flash {
@@ -3000,7 +3010,10 @@ func (s *Server) getFlash(r *http.Request) *flash {
 	if err != nil || c.Value == "" {
 		return nil
 	}
-	val := urlQueryUnescape(c.Value)
+	val, err := url.QueryUnescape(c.Value)
+	if err != nil {
+		return nil
+	}
 	parts := strings.SplitN(val, "|", 2)
 	f := &flash{}
 	if len(parts) == 2 {
@@ -3012,11 +3025,6 @@ func (s *Server) getFlash(r *http.Request) *flash {
 	}
 	return f
 }
-
-func urlQueryEscape(s string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(s, "|", "/"), "\n", " ")
-}
-func urlQueryUnescape(s string) string { return s }
 
 func (s *Server) autoSync(username string) {
 	if s == nil || s.cfg == nil || !s.cfg.GitAutoSync || s.runner == nil || username == "" {

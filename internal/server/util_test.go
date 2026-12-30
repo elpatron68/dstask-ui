@@ -464,13 +464,44 @@ func TestLinkifyURLs(t *testing.T) {
 }
 
 func TestRenderMarkdown_Sanitization(t *testing.T) {
-	in := "<script>alert('x')</script>**bold**"
-	h := renderMarkdown(in)
-	if string(h) == "" {
-		t.Fatalf("expected non-empty html")
+	cases := map[string]string{
+		"script":              "<script>alert(1)</script>**bold**",
+		"event handler":       "text <img src=x onerror=alert(1)>",
+		"html block":          "<div onclick=\"alert(1)\">\n\nx\n\n</div>",
+		"svg":                 "<svg/onload=alert(1)>",
+		"iframe":              "<iframe src=\"javascript:alert(1)\"></iframe>",
+		"form":                "<form action=\"/undo\" method=\"post\"><button>x</button></form>",
+		"javascript link":     "[x](javascript:alert(1))",
+		"mixed case link":     "[x](JaVaScRiPt:alert(1))",
+		"entity encoded link": "<a href=\"java&#115;cript:alert(1)\">x</a>",
+		"data link":           "[x](data:text/html;base64,PHNjcmlwdD4=)",
+		"code language":       "```x\"onmouseover=\"alert(1)\ncode\n```",
+		"heading id":          "# h {#x\" onclick=\"alert(1)}",
+		"fake flash message":  "<div class=\"flash\">__MUSIC_STOP__</div>",
 	}
-	if contains := (string(h) != "" && (len(in) == len(string(h)))); contains {
-		// Weak heuristic: ensure dangerous tags likely stripped/changed
-		t.Fatalf("expected markdown renderer to transform input")
+	// Quoted attribute syntax only occurs in real tags; quotes in text are escaped
+	forbidden := []string{"<script", "<svg", "<iframe", "<form", "<button", "onerror=", "onload=",
+		"onclick=\"", "onmouseover=\"", "href=\"javascript", "href=\"data", "class="}
+	for name, in := range cases {
+		t.Run(name, func(t *testing.T) {
+			out := strings.ToLower(string(renderMarkdown(in)))
+			for _, bad := range forbidden {
+				if strings.Contains(out, bad) {
+					t.Errorf("output contains %q: %s", bad, out)
+				}
+			}
+		})
+	}
+}
+
+func TestRenderMarkdown_KeepsFormatting(t *testing.T) {
+	in := "# Title\n\n**bold** *it* ~~del~~ `a < b`\n\n- item\n\n> quote\n\n[link](https://example.com/?a=1)\n\n" +
+		"```go\nx := \"y\"\n```\n\n|a|b|\n|-|-|\n|1|2|\n"
+	out := string(renderMarkdown(in))
+	for _, want := range []string{"<h1", "<strong>bold</strong>", "<em>it</em>", "<del>del</del>", "<code>a &lt; b</code>",
+		"<li>item</li>", "<blockquote>", "href=\"https://example.com/?a=1\"", "<pre><code>x :=", "<table>", "<td>1</td>"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in: %s", want, out)
+		}
 	}
 }

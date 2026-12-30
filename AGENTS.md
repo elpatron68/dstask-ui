@@ -1,0 +1,89 @@
+# AGENTS.md
+
+Guidance for coding agents working on **dstask-web**, a Go web UI for the
+[dstask](https://github.com/naggie/dstask) CLI with a per-task radio player.
+See `README.md` for user documentation and `RELEASE.md` for releases.
+
+## Commands
+
+```bash
+go build -o bin/dstask-web ./cmd/dstask-web   # bin/ is git-ignored
+go test ./...
+go test ./internal/server -run TestFlash      # single package / test
+go vet ./...
+staticcheck ./...                             # enforced in CI
+```
+
+Run build, tests, vet and staticcheck before calling a change done. CI tests on
+Linux, macOS and Windows with **Go 1.22**: do not use newer language or library
+features, even if the local toolchain is newer.
+
+## Layout
+
+| Path | Purpose |
+|---|---|
+| `cmd/dstask-web/` | Entry point: config, users, startup checks, HTTP server |
+| `internal/server/server.go` | Base layout, all routes (`routes()`), flash, CSRF token, auto sync |
+| `internal/server/render.go` | Task, project and plain-text list rendering, pagination |
+| `internal/server/util.go` | Parsing dstask output, filters, sorting, due dates, Markdown |
+| `internal/dstask/` | Runs the `dstask` binary; Git remote/clone/upstream; startup checks |
+| `internal/config/` | `~/.dstask-ui/config.yaml`, `DSTWEB_*` overrides, path expansion |
+| `internal/auth/` | Basic Auth (bcrypt), username in the request context |
+| `internal/music/` | Task-to-stream mapping in `.dstask/music-map.yaml` |
+| `internal/ui/` | In-memory command log per user (footer) |
+
+HTML, CSS and JS are Go string templates. There is no frontend build step; keep it that way.
+
+## Conventions
+
+- Call dstask through `Runner.Run`, always with a timeout and separate arguments,
+  never through a shell. It sets `HOME`/`USERPROFILE` to select the user's repo.
+- Get the user with `auth.UsernameFromRequest(r)`; never take it from request input.
+- Check `Err`, `ExitCode` and `TimedOut` on every `Result`.
+- After a successful task mutation call `s.autoSync(username)`. Record commands
+  for the footer with `s.cmdStore.Append`.
+- After a POST: `s.setFlash(...)`, then redirect with `http.StatusSeeOther`.
+- Use `html/template` escaping. Return `template.HTML` only for sanitized content.
+- New POST forms should include the CSRF token (`ensureCSRFToken`) and check it
+  with `validateCSRFToken`, as `/tasks/batch` does.
+- Use `filepath` for paths and keep Windows working.
+- New logs, errors, UI text and docs are in English. Some older comments and
+  messages are still German.
+- Run `gofmt` on new files. Several existing files are not gofmt-clean; do not
+  mix mass reformatting into functional changes.
+
+## Pitfalls
+
+- `dstask note` opens an editor, so `UpdateTaskNotesDirectly` edits the task YAML
+  and commits it with Git itself.
+- dstask output varies (JSON, wrapped JSON, plain text). Reuse the parsers in
+  `util.go`, and extend `util_test.go` when changing them.
+- Flash text also carries the `__MUSIC_START__name|url|id=…|vol=…` and
+  `__MUSIC_STOP__` tokens, which the layout's JavaScript parses. Change both sides together.
+- `renderMarkdown` sanitizes the rendered HTML with bluemonday. Keep that step last;
+  the Markdown library's own `SkipHTML`/`Safelink` flags are not sufficient.
+- `config.Load` creates the config file if it is missing. In tests pass a path
+  below `t.TempDir()`.
+- `backlog.md` and the README roadmap are partly outdated; check the code first.
+
+## Testing safely
+
+Never test against the real `~/.dstask`: the app changes and commits to it, and
+sync pushes to its remote. Use a throwaway home:
+
+```bash
+export PATH="$(go env GOPATH)/bin:$PATH"   # if dstask was installed with go install
+T=$(mktemp -d) && git init "$T/.dstask"
+HOME="$T" DSTWEB_USER=test DSTWEB_PASS=test ./bin/dstask-web -listen 127.0.0.1:18080
+```
+
+In unit tests use `httptest`, `newTestServer` and `t.TempDir()`. Tests must not
+leave files in the repository or need network access.
+
+## Commits and releases
+
+- Prefix messages with `feat:`, `fix:`, `docs:`, `test:`, `ci:` or `refactor:`
+  (details in `RELEASE.md`).
+- Pushing a `v*` tag publishes a GitHub release. Never push tags unless asked.
+- Never commit credentials or a personal `config.yaml`; the one in the repo is an example.
+- Update `README.md` when endpoints, configuration or environment variables change.
