@@ -101,14 +101,19 @@ func revertInProgress(repo string) bool {
 
 // git runs git in the user's task repository and returns its output.
 func (r *Runner) git(username string, args ...string) (string, error) {
+	return r.gitWithTimeout(gitTimeout, username, args...)
+}
+
+func (r *Runner) gitWithTimeout(timeout time.Duration, username string, args ...string) (string, error) {
 	repo, err := r.RepoDirForUser(username)
 	if err != nil {
 		return "", err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", repo}, args...)...)
-	cmd.Env = r.userEnv(username)
+	// Without a terminal nobody could answer a question for a password
+	cmd.Env = append(r.userEnv(username), "GIT_TERMINAL_PROMPT=0")
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

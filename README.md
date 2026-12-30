@@ -110,7 +110,7 @@ Once signed in you can open **Tasks → New** to create a task and attach a radi
   - The home page shows whether a `.git` repo is present and whether a remote is configured.
 - **No Git repo present** (`~/.dstask/.git` missing): the home page shows a form to clone a remote (`POST /sync/clone-remote`) into `~/.dstask`.
 - **Git repo present but no remote**: the home page and `POST /sync` show a form to set `remote origin` (`POST /sync/set-remote`).
-- **Auto-set upstream (tracking)**: before `sync` the app attempts to set an upstream. It tries the current local branch first; if that fails, it detects the remote HEAD (e.g., `main`) and uses that. If it still fails, the error is displayed.
+- **First sync**: an empty remote, such as a new GitHub repository without README, receives your tasks. A new local repository without tasks takes over the tasks of the remote. Otherwise the local branch is linked with the branch of the same name, or with the default branch of the remote (e.g., `main`).
 
 ### Sync
 - The "Sync" button on the home page (or `POST /sync`) runs `dstask sync`.
