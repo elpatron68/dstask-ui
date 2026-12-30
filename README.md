@@ -153,7 +153,8 @@ git -C "$HOME/.dstask" branch --set-upstream-to=origin/main main
 - **Filters**: by tag (`+tag`, `-tag`, `+team:*`, `-*` for untagged), project, one or more priorities, due date (overdue, this/next week or month, range, no due date) and text. dstask evaluates them, so they behave as on the command line and are combined with the active context
 - **Templates**: List, create, edit, and delete task templates; create tasks from templates
 - **Undo**: Roll back the last action with the button in the navbar, or several changes at once on the history page
-- **Closing notes**: Add a note when completing a task (`done + note`), also for batch actions
+- **Quick filters**: click a tag or project in a list to filter by it; an active context is shown above the list
+- **Closing notes**: Add a note when completing a task (`done + note` in the `…` menu), also for batch actions
 - **Unorganised tasks**: List tasks without tags and project, regardless of the context
 - **Open URLs**: Extract and display clickable URLs from task summaries and notes; automatic URL linkification in task lists
 

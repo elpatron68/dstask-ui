@@ -52,10 +52,13 @@ func NewServerWithConfig(userStore auth.UserStore, cfg *config.Config) *Server {
 		"split":          func(s, sep string) []string { return strings.Split(s, sep) },
 		"linkifyURLs":    linkifyURLs,
 		"renderMarkdown": renderMarkdown,
+		"summaryHTML":    summaryHTML,
+		"projectOp":      projectOperator,
+		"listURL":        listURL,
 	})
-	s.layoutTpl = template.Must(baseTpl.Parse(`<!doctype html><html><head><meta charset="utf-8"><title>dstask</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+	s.layoutTpl = template.Must(baseTpl.Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>dstask</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
-body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Helvetica,Arial,sans-serif;margin:16px}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Helvetica,Arial,sans-serif;margin:16px;padding-bottom:80px}
 nav a{padding:6px 10px; text-decoration:none; color:#0366d6; border-radius:4px}
 nav a.active{background:#0366d6;color:#fff}
 nav{display:flex;flex-wrap:wrap;align-items:center;gap:4px 5px;margin-bottom:12px}
@@ -82,6 +85,31 @@ table, th, td, table pre {font-size:13px}
 .badge.prio.P3{background:#e5e7eb;color:#374151}
 .pill{display:inline-block;padding:2px 6px;border-radius:999px;background:#e5e7eb;color:#374151;margin-right:6px;font-size:inherit}
 .due.overdue{color:#991b1b;font-weight:600}
+a.pill,a.filter,a.task{color:inherit;text-decoration:none}
+a.pill{color:#374151}
+a.pill:hover,a.filter:hover,a.task:hover{text-decoration:underline}
+.flash{margin:10px 0;padding:8px 12px;border:1px solid #d0d7de;border-left-width:4px;border-radius:4px;background:#f6f8fa;white-space:pre-wrap}
+.flash.success{background:#dcfce7;border-color:#86efac;color:#166534}
+.flash.error{background:#fee2e2;border-color:#fca5a5;color:#991b1b}
+.flash.warning{background:#fef3c7;border-color:#fcd34d;color:#92400e}
+.context{margin-bottom:8px;padding:6px 12px;background:#e0e7ff;border-radius:4px;color:#3730a3}
+.context form{display:inline;margin-left:8px}
+.actions{display:flex;gap:4px;align-items:center;white-space:nowrap}
+.actions form{margin:0}
+.menu{position:relative}
+.menu summary{cursor:pointer;list-style:none;padding:1px 8px;border:1px solid #767676;border-radius:3px;background:#efefef;color:#000}
+.menu summary::-webkit-details-marker{display:none}
+.menu .items{position:absolute;right:0;top:calc(100% + 2px);z-index:10000;display:flex;flex-direction:column;min-width:130px;padding:4px;background:#fff;border:1px solid #d0d7de;border-radius:6px;box-shadow:0 8px 24px rgba(140,149,159,0.2)}
+.menu .items button,.menu .items a{display:block;box-sizing:border-box;width:100%;padding:6px 8px;border:none;background:none;color:#24292e;font:inherit;text-align:left;text-decoration:none;cursor:pointer}
+.menu .items button:hover,.menu .items a:hover{background:#f6f8fa}
+.menu .items .danger{color:#991b1b}
+th.act{width:150px}
+@media (max-width:760px){
+  .wide{display:none}
+  th.act{width:60px}
+  .actions{flex-direction:column;align-items:stretch;text-align:center}
+  input[name="q"]{width:100% !important;box-sizing:border-box;margin-bottom:6px}
+}
 .notes-content{padding:12px;background:#f9fafb;border-left:3px solid #0366d6;font-size:14px;line-height:1.6}
 .notes-content h1,.notes-content h2,.notes-content h3,.notes-content h4,.notes-content h5,.notes-content h6{margin-top:12px;margin-bottom:8px;font-weight:600}
 .notes-content h1{font-size:1.5em}
@@ -357,6 +385,8 @@ table, th, td, table pre {font-size:13px}
   };
 })();
 </script>
+{{ if .Flash }}<div class="flash {{.Flash.Type}}" role="status">{{ with .Flash.MusicToken }}<span hidden>{{.}}
+</span>{{ end }}{{.Flash.Message}}</div>{{ end }}
 {{ template "content" . }}
 {{ if .ShowCmdLog }}
 <div class="cmdlog">
@@ -375,14 +405,11 @@ table, th, td, table pre {font-size:13px}
   <a href="/__cmdlog?show=1&return={{.ReturnURL}}">Show recent dstask commands</a>
 </div>
 {{ end }}
-{{ if .Flash }}
-<div class="flash {{.Flash.Type}}" style="margin:10px 0;padding:8px;border:1px solid #d0d7de; border-left-width:4px; background:#fff;">
-  {{.Flash.Text}}
-</div>
-{{ end }}
 <script>
 // Read flash content to control music if present
 (function(){
+  // The message has been shown; do not repeat it on the next page
+  document.cookie = 'flash=; Max-Age=0; path=/';
   const log = (...a)=>{ try{ console.log('[flash]', ...a); } catch(e){} };
   function tryProcessFlash(){
     var el = document.querySelector('.flash');
@@ -849,20 +876,20 @@ func (s *Server) routes() {
     <div style="margin:8px 0;">Remote: <code>{{.RemoteURL}}</code></div>
     <form method="post" action="/sync" style="margin-top:8px"><button type="submit">Sync</button></form>
   {{else}}
-    <div style="margin:8px 0;background:#fff3cd;border:1px solid #ffeeba;padding:8px;">Kein Git-Remote konfiguriert. Sync erfordert ein Remote-Repository.</div>
+    <div style="margin:8px 0;background:#fff3cd;border:1px solid #ffeeba;padding:8px;">No Git remote configured. Sync requires a remote repository.</div>
     <form method="post" action="/sync" style="margin-top:8px"><button type="submit">Sync…</button></form>
     <form method="post" action="/sync/set-remote" style="display:inline;margin-left:8px;">
-      <input name="url" placeholder="https://... oder git@..." style="width:50%" required />
-      <button type="submit">Remote speichern</button>
-      <a href="/" style="margin-left:8px;">abbrechen</a>
+      <input name="url" placeholder="https://... or git@..." style="width:50%" required />
+      <button type="submit">Save remote</button>
+      <a href="/" style="margin-left:8px;">Cancel</a>
     </form>
   {{end}}
 {{else}}
-  <div style="margin:8px 0;background:#fff3cd;border:1px solid #ffeeba;padding:8px;">Kein Git-Repository im .dstask-Verzeichnis. Du kannst ein Remote hier klonen.<br/><small>Verwendetes lokales Verzeichnis: <code>{{.RepoDir}}</code></small></div>
+  <div style="margin:8px 0;background:#fff3cd;border:1px solid #ffeeba;padding:8px;">No Git repository in the .dstask directory. You can clone a remote here.<br/><small>Local directory: <code>{{.RepoDir}}</code></small></div>
   <form method="post" action="/sync/clone-remote">
-    <input name="url" placeholder="https://... oder git@..." style="width:50%" required />
-    <button type="submit">Remote klonen</button>
-    <a href="/" style="margin-left:8px;">abbrechen</a>
+    <input name="url" placeholder="https://... or git@..." style="width:50%" required />
+    <button type="submit">Clone remote</button>
+    <a href="/" style="margin-left:8px;">Cancel</a>
   </form>
 {{end}}`) // placeholder
 		username, _ := auth.UsernameFromRequest(r)
@@ -928,11 +955,11 @@ func (s *Server) routes() {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			t := template.Must(s.layoutTpl.Clone())
 			_, _ = t.New("content").Parse(`<h2>Tags</h2>
-<pre style="white-space:pre-wrap;">{{.Out}}</pre>`)
+{{range .Tags}}<a class="pill" href="{{listURL (print "+" .)}}" title="Show open tasks with this tag">{{.}}</a>{{else}}<p>No tags yet.</p>{{end}}`)
 			uname, _ := auth.UsernameFromRequest(r)
 			show, entries, moreURL, canMore, ret := s.footerData(r, uname)
 			_ = t.Execute(w, map[string]any{
-				"Out":         strings.TrimSpace(res.Stdout),
+				"Tags":        strings.Fields(res.Stdout),
 				"Active":      activeFromPath(r.URL.Path),
 				"Flash":       s.getFlash(r),
 				"ShowCmdLog":  show,
@@ -946,7 +973,7 @@ func (s *Server) routes() {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		out := strings.TrimSpace(res.Stdout)
 		if out == "" {
-			out = "Keine Tags vorhanden"
+			out = "No tags yet"
 		}
 		_, _ = w.Write([]byte(out))
 	})
@@ -1004,7 +1031,7 @@ func (s *Server) routes() {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		out := strings.TrimSpace(res.Stdout)
 		if out == "" {
-			out = "Keine Projekte vorhanden"
+			out = "No projects yet"
 		}
 		_, _ = w.Write([]byte(out))
 	})
@@ -2236,12 +2263,12 @@ func (s *Server) routes() {
 					w.Header().Set("Content-Type", "text/html; charset=utf-8")
 					t := template.Must(s.layoutTpl.Clone())
 					_, _ = t.New("content").Parse(`<h2>Clone remote</h2>
-<p>Kein Git-Repository gefunden. Bitte gib eine Remote-URL an, um sie in <code>~/.dstask</code> zu klonen.</p>
+<p>No Git repository found. Enter a remote URL to clone it to <code>~/.dstask</code>.</p>
 <form method="post" action="/sync/clone-remote">
-  <div><label>Remote URL: <input name="url" required style="width:60%" placeholder="https://... oder git@..." /></label></div>
+  <div><label>Remote URL: <input name="url" required style="width:60%" placeholder="https://... or git@..." /></label></div>
   <div style="margin-top:8px;">
-    <button type="submit">Klonen</button>
-    <a href="/" style="margin-left:8px;">abbrechen</a>
+    <button type="submit">Clone</button>
+    <a href="/" style="margin-left:8px;">Cancel</a>
   </div>
 </form>`)
 					_ = t.Execute(w, nil)
@@ -2254,12 +2281,12 @@ func (s *Server) routes() {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				t := template.Must(s.layoutTpl.Clone())
 				_, _ = t.New("content").Parse(`<h2>Configure remote</h2>
-<p>Für Sync ist ein Remote-Repository erforderlich. Bitte gib eine Git-Remote-URL an (z. B. <code>git@github.com:user/repo.git</code> oder <code>https://github.com/user/repo.git</code>).</p>
+<p>Sync requires a remote repository. Enter a Git remote URL (e.g. <code>git@github.com:user/repo.git</code> or <code>https://github.com/user/repo.git</code>).</p>
 <form method="post" action="/sync/set-remote">
   <div><label>Remote URL: <input name="url" required style="width:60%" placeholder="https://... or git@..." /></label></div>
   <div style="margin-top:8px;">
-    <button type="submit">Remote speichern</button>
-    <a href="/" style="margin-left:8px;">abbrechen</a>
+    <button type="submit">Save remote</button>
+    <a href="/" style="margin-left:8px;">Cancel</a>
   </div>
 </form>`)
 				_ = t.Execute(w, nil)
@@ -2279,13 +2306,13 @@ func (s *Server) routes() {
 			hint := ""
 			out := strings.TrimSpace(res.Stdout + "\n" + res.Stderr)
 			if strings.Contains(out, "There is no tracking information for the current branch") {
-				hint = `Es ist kein Upstream gesetzt. Setze ihn im .dstask-Repo, z. B.:<br>
+				hint = `No upstream is set. Set it in the .dstask repository, e.g.:<br>
 <pre>git remote add origin &lt;REMOTE_URL&gt;
 git push -u origin master</pre>`
 			}
-			status := "Erfolg"
+			status := "successful"
 			if res.Err != nil || res.ExitCode != 0 {
-				status = "Fehler"
+				status = "failed"
 			}
 			_, _ = t.New("content").Parse(`<h2>Sync: {{.Status}}</h2>
 {{if .Hint}}<div style="background:#fff3cd;padding:8px;border:1px solid #ffeeba;margin-bottom:8px;">{{.Hint}}</div>{{end}}
@@ -2324,7 +2351,7 @@ git push -u origin master</pre>`
 		username, _ := auth.UsernameFromRequest(r)
 		applog.Infof("/sync/set-remote from %s: url=%s", username, url)
 		if err := s.runner.GitSetRemoteOrigin(username, url); err != nil {
-			s.setFlash(w, "error", "Remote konnte nicht gesetzt werden: "+stripANSI(err.Error()))
+			s.setFlash(w, "error", "Failed to set remote: "+stripANSI(err.Error()))
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
@@ -2332,11 +2359,11 @@ git push -u origin master</pre>`
 		if _, err := s.runner.GitSetUpstreamIfMissing(username); err != nil {
 			applog.Warnf("/sync/set-remote: failed to set upstream: %v", err)
 			// Tipp geben, aber nicht als fatal behandeln
-			s.setFlash(w, "warning", "Remote gesetzt. Upstream konnte nicht automatisch gesetzt werden. Bitte im Repo setzen.")
+			s.setFlash(w, "warning", "Remote saved, but the upstream could not be set. Please set it in the repository.")
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
-		s.setFlash(w, "success", "Remote konfiguriert. Du kannst jetzt Sync ausführen.")
+		s.setFlash(w, "success", "Remote saved. You can run Sync now.")
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
 
@@ -2358,17 +2385,17 @@ git push -u origin master</pre>`
 		username, _ := auth.UsernameFromRequest(r)
 		applog.Infof("/sync/clone-remote from %s: url=%s", username, url)
 		if err := s.runner.GitCloneRemote(username, url); err != nil {
-			s.setFlash(w, "error", "Klonen fehlgeschlagen: "+stripANSI(err.Error()))
+			s.setFlash(w, "error", "Cloning failed: "+stripANSI(err.Error()))
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
 		if _, err := s.runner.GitSetUpstreamIfMissing(username); err != nil {
 			applog.Warnf("/sync/clone-remote: failed to set upstream: %v", err)
-			s.setFlash(w, "warning", "Klonen erfolgreich. Upstream konnte nicht automatisch gesetzt werden.")
+			s.setFlash(w, "warning", "Repository cloned, but the upstream could not be set.")
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
-		s.setFlash(w, "success", "Repository geklont. Du kannst jetzt Sync ausführen.")
+		s.setFlash(w, "success", "Repository cloned. You can run Sync now.")
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
 
@@ -2459,6 +2486,21 @@ func (s *Server) setFlash(w http.ResponseWriter, typ, text string) {
 	}
 	// simple cookie, short-lived
 	http.SetCookie(w, &http.Cookie{Name: "flash", Value: value, Path: "/", MaxAge: 5})
+}
+
+// MusicToken returns the control token for the music player, if there is one.
+// It precedes the message and is separated by a newline.
+func (f *flash) MusicToken() string {
+	if !strings.HasPrefix(f.Text, "__MUSIC_") {
+		return ""
+	}
+	token, _, _ := strings.Cut(f.Text, "\n")
+	return token
+}
+
+// Message returns the text to display.
+func (f *flash) Message() string {
+	return strings.TrimPrefix(strings.TrimPrefix(f.Text, f.MusicToken()), "\n")
 }
 
 func (s *Server) getFlash(r *http.Request) *flash {

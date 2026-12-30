@@ -331,5 +331,5 @@ func (r *Runner) GitRemoteHeadBranch(username string) (string, error) {
 			}
 		}
 	}
-	return "", errors.New("remote-head konnte nicht ermittelt werden")
+	return "", errors.New("could not determine the default branch of the remote")
 }

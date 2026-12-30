@@ -156,11 +156,11 @@ func buildInstallHint() string {
     const url = "https://github.com/naggie/dstask/releases"
     switch runtime.GOOS {
     case "windows":
-        return "dstask wurde nicht gefunden. Bitte von " + url + " herunterladen (Asset: dstask.exe), dann entweder (1) einen Ordner im PATH wählen (z. B. C\\\\Windows\\\\System32 oder C\\\\tools) oder (2) dstask.exe in das Startverzeichnis unserer App legen. Alternativ kann DSTWEB_DSTASK_BIN auf den absoluten Pfad gesetzt werden."
+        return "dstask was not found. Download dstask.exe from " + url + " and put it in a folder in your PATH or next to this app, or set DSTWEB_DSTASK_BIN to its absolute path."
     case "darwin":
-        return "dstask wurde nicht gefunden. Bitte von " + url + " herunterladen (macOS-Build oder selbst kompilieren), dann nach /usr/local/bin/dstask verschieben und mit chmod +x ausführbar machen. Alternativ PATH anpassen oder DSTWEB_DSTASK_BIN setzen."
+        return "dstask was not found. Download the macOS build from " + url + ", move it to /usr/local/bin/dstask and make it executable with chmod +x, or adjust PATH or set DSTWEB_DSTASK_BIN."
     default:
-        return "dstask wurde nicht gefunden. Bitte von " + url + " herunterladen oder über die Paketverwaltung installieren, dann nach /usr/local/bin/dstask verschieben (chmod +x) oder PATH entsprechend anpassen. Alternativ DSTWEB_DSTASK_BIN setzen."
+        return "dstask was not found. Download it from " + url + " or install it with your package manager. Move the file to /usr/local/bin/dstask and make it executable with chmod +x, or adjust PATH or set DSTWEB_DSTASK_BIN."
     }
 }
 
