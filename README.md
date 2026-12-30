@@ -148,7 +148,7 @@ git -C "$HOME/.dstask" branch --set-upstream-to=origin/main main
 - **Optional Git auto-sync**: enable `gitAutoSync` to run `dstask sync` automatically after each task change
 - Flash messages for success/error on actions
 - Batch actions with multi-select (start/stop/done/remove/note)
-- **Due filters**: Server-side filtering by due date (before/after/on/overdue) in HTML views
+- **Filters**: by tag (`+tag`, `-tag`, `+team:*`, `-*` for untagged), project, one or more priorities, due date (overdue, this/next week or month, range, no due date) and text. dstask evaluates them, so they behave as on the command line and are combined with the active context
 - **Templates**: List, create, edit, and delete task templates; create tasks from templates
 - **Undo**: Roll back last action via `dstask undo` button in navbar
 - **Open URLs**: Extract and display clickable URLs from task summaries and notes; automatic URL linkification in task lists
@@ -304,7 +304,10 @@ git branch --set-upstream-to=<remote>/<branch> master
 - `/` home
 - `/next`, `/open`, `/active`, `/paused`, `/resolved` (plaintext)
   - HTML view: `?html=1` (e.g. `/open?html=1`)
-  - Due filters: `?html=1&dueFilterType={before|after|on|overdue}&dueFilterDate=DATE`
+  - Filters: `q` (tags, projects, text), `priority` (repeatable), `dueFilterType` with `dueFilterDate` and `dueFilterTo`
+    - without date: `overdue`, `this-week`, `next-week`, `this-month`, `next-month`, `none`, `any`
+    - with date (inclusive): `on`, `before`, `after`, `between`
+    - example: `/open?html=1&priority=P0&priority=P1&dueFilterType=this-week`
 - `/tags`, `/projects`
 - `/context` (GET shows, POST sets or clears with `none`)
 - `/tasks/new` (form), `POST /tasks` (create)

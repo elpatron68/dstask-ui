@@ -9,19 +9,37 @@ import (
 )
 
 // taskListHandler shows the output of a dstask list command: as plain text by
-// default, as filterable table with ?html=1. status limits the table to tasks
+// default, as filterable table with ?html=1 (see listFilter). status limits the table to tasks
 // with that status; empty means all unresolved tasks.
 func (s *Server) taskListHandler(title, logContext, command, status string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		username, _ := auth.UsernameFromRequest(r)
-		s.cmdStore.Append(username, logContext, []string{command})
-		res := s.runner.Run(username, 5_000_000_000, command)
-		if res.Err != nil && !res.TimedOut {
-			http.Error(w, res.Stderr, http.StatusBadGateway)
+		args := []string{command}
+		var words []string
+		html := r.URL.Query().Get("html") == "1"
+		if html {
+			var operators []string
+			operators, words = listFilter(r.URL.Query())
+			args = append(args, operators...)
+		}
+		s.cmdStore.Append(username, logContext, args)
+		res := s.runner.Run(username, 5_000_000_000, args...)
+		if err := resultError(res); err != nil {
+			if len(args) > 1 {
+				// Most likely an invalid filter: keep the form so it can be corrected
+				msg := err.Error()
+				if strings.Contains(msg, "conflict") {
+					msg = "The filter contradicts the active context: " + msg
+				}
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.WriteHeader(http.StatusBadRequest)
+				s.renderExportTable(w, r, title, nil, msg)
+				return
+			}
+			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
-		q := r.URL.Query()
-		if q.Get("html") != "1" {
+		if !html {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			_, _ = w.Write([]byte(res.Stdout))
 			return
@@ -36,10 +54,8 @@ func (s *Server) taskListHandler(title, logContext, command, status string) http
 			s.renderListHTML(w, r, title, res.Stdout)
 			return
 		}
-		rows = applyQueryFilter(rows, q.Get("q"))
-		rows = applyDueFilter(rows, buildDueFilterToken(q))
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		s.renderExportTable(w, r, title, rows)
+		s.renderExportTable(w, r, title, filterWords(rows, words), "")
 	}
 }
 

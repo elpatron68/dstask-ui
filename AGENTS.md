@@ -28,6 +28,7 @@ and macOS 26 refuses to start them.
 | `internal/server/server.go` | Base layout, all routes (`routes()`), flash, CSRF token, auto sync |
 | `internal/server/csrf.go` | Cross-origin check for state-changing requests |
 | `internal/server/tasklist.go` | Shared handler for all task lists |
+| `internal/server/filter.go` | Turns the filter form into dstask operators; dstask does the filtering |
 | `internal/server/taskedit.go` | Turns edit forms into `dstask modify` operators and field changes |
 | `internal/server/render.go` | Task, project and plain-text list rendering, pagination |
 | `internal/server/util.go` | Parsing dstask output, filters, sorting, due dates, Markdown |
