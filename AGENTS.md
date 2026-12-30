@@ -15,8 +15,10 @@ staticcheck ./...                             # enforced in CI
 ```
 
 Run build, tests, vet and staticcheck before calling a change done. CI tests on
-Linux, macOS and Windows with **Go 1.22**: do not use newer language or library
-features, even if the local toolchain is newer.
+Linux, macOS and Windows with Go 1.26, which also builds the releases, plus Linux
+with **Go 1.22**, the minimum version in `go.mod`: do not use newer language or
+library features. Do not build macOS binaries with Go < 1.24; they lack `LC_UUID`
+and macOS 26 refuses to start them.
 
 ## Layout
 
