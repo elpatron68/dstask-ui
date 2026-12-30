@@ -18,7 +18,8 @@ This document describes the release process and changelog conventions for dstask
 - Release notes are generated automatically by GitHub from commits (generate_release_notes).
 
 ## How to cut a release
-1. Ensure CI is green (build + tests + staticcheck).
+1. Ensure CI is green on `master` for the commit to be tagged (build + tests + staticcheck).
+   The tag run then skips the macOS test, because macOS runners are often not available. Otherwise it runs all tests.
 2. Create and push a tag:
    ```bash
    git tag -a vX.Y.Z -m "vX.Y.Z"
