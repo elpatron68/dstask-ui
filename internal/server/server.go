@@ -612,7 +612,7 @@ func (s *Server) routes() {
 		params.Set("limit", "20")
 		u.RawQuery = params.Encode()
 		req, _ := http.NewRequest(http.MethodGet, u.String(), nil)
-		req.Header.Set("User-Agent", "dstask-web/0.3.0")
+		req.Header.Set("User-Agent", "dstask-web/0.4.0")
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
@@ -1749,20 +1749,31 @@ func (s *Server) routes() {
 		username, _ := auth.UsernameFromRequest(r)
 		res := s.runner.Run(username, 10_000_000_000, args...) // 10s
 		s.cmdStore.Append(username, "New task", append([]string{"add"}, args[1:]...))
-		if err := s.explain(username, resultError(res)); err != nil {
+		err := s.explain(username, resultError(res))
+		id := addedTaskID(res.Stdout)
+		if err != nil {
 			applog.Warnf("creating a task failed: %v", err)
-			s.setFlash(w, "error", "Failed to create task: "+err.Error())
-			http.Redirect(w, r, "/tasks/new", http.StatusSeeOther)
-			return
-		}
-		msg := "Task created"
-		if id := addedTaskID(res.Stdout); id != "" {
-			if err := s.saveTaskMusic(username, id, r.Form, true); err != nil {
-				applog.Warnf("failed to save music for task %s: %v", id, err)
-				msg += ", but the music station could not be saved"
+			if id == "" {
+				s.setFlash(w, "error", "Failed to create task: "+err.Error())
+				http.Redirect(w, r, "/tasks/new", http.StatusSeeOther)
+				return
 			}
 		}
-		s.setFlash(w, "success", msg)
+		if id != "" {
+			if err := s.saveTaskMusic(username, id, r.Form, true); err != nil {
+				applog.Warnf("failed to save music for task %s: %v", id, err)
+				s.setFlash(w, "warning", "Task created, but the music station could not be saved")
+				http.Redirect(w, r, "/open?html=1", http.StatusSeeOther)
+				return
+			}
+		}
+		if err != nil {
+			// dstask saves the task before it commits, so the task exists
+			s.setFlash(w, "warning", "Task created, but the change could not be recorded: "+err.Error())
+			http.Redirect(w, r, "/open?html=1", http.StatusSeeOther)
+			return
+		}
+		s.setFlash(w, "success", "Task created")
 		s.autoSync(username)
 		http.Redirect(w, r, "/open?html=1", http.StatusSeeOther)
 	})
