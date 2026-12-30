@@ -12,16 +12,23 @@ import (
 // networkTimeout is long enough for a login dialog of a Git credential helper.
 const networkTimeout = 60 * time.Second
 
-// PrepareSync makes the first dstask sync possible, which needs a commit and an
-// upstream branch. It returns immediately if the branch has an upstream.
+// PrepareSync records changed stations and makes the first dstask sync
+// possible, which needs a commit and an upstream branch.
+func (r *Runner) PrepareSync(username string) error {
+	if _, err := r.git(username, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"); err != nil {
+		if err := r.prepareFirstSync(username); err != nil {
+			return err
+		}
+	}
+	return r.commitStations(username)
+}
+
+// prepareFirstSync links the local branch with the remote:
 //
 //   - An empty remote, such as a new GitHub repository, receives the tasks.
 //   - A new local repository without tasks takes over the tasks of the remote.
 //   - Otherwise the local branch is linked with the branch of the remote.
-func (r *Runner) PrepareSync(username string) error {
-	if _, err := r.git(username, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"); err == nil {
-		return nil
-	}
+func (r *Runner) prepareFirstSync(username string) error {
 	out, err := r.git(username, "symbolic-ref", "--short", "HEAD")
 	if err != nil {
 		return err

@@ -114,6 +114,7 @@ Once signed in you can open **Tasks → New** to create a task and attach a radi
 
 ### Sync
 - The "Sync" button on the home page (or `POST /sync`) runs `dstask sync`.
+- Radio stations are synced as well. If two computers changed stations, the app merges them; if both changed the same setting, such as the volume, the computer that syncs last wins. This only works for a sync started in the app: `dstask sync` on the command line cannot merge stations.
 - Common Git hints (e.g., missing upstream) are displayed with guidance.
 
 ### Endpoints for setup/sync

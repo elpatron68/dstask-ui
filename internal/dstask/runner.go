@@ -104,6 +104,11 @@ func (r *Runner) RunWithStdin(username string, timeout time.Duration, stdin stri
 // Run führt dstask mit gegebenen Argumenten für einen Benutzer aus.
 // timeout bestimmt die maximale Laufzeit.
 func (r *Runner) Run(username string, timeout time.Duration, args ...string) Result {
+	return r.run(username, timeout, nil, args...)
+}
+
+// run is Run with additional environment variables.
+func (r *Runner) run(username string, timeout time.Duration, extraEnv []string, args ...string) Result {
 	bin := r.cfg.DstaskBin
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
@@ -137,7 +142,7 @@ func (r *Runner) Run(username string, timeout time.Duration, args ...string) Res
 		// Arbeitsverzeichnis optional auf HOME setzen
 		cmd.Dir = home
 	}
-	cmd.Env = env
+	cmd.Env = append(env, extraEnv...)
 
 	var outBuf, errBuf bytes.Buffer
 	cmd.Stdout = &outBuf

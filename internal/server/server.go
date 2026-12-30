@@ -2250,7 +2250,7 @@ func (s *Server) routes() {
 				applog.Warnf("/sync: preparing the first sync failed for %s: %v", username, prepErr)
 				res = dstask.Result{Err: prepErr, ExitCode: -1, Stderr: prepErr.Error()}
 			} else {
-				res = s.runner.Run(username, 30*time.Second, "sync")
+				res = s.runner.Sync(username, 30*time.Second)
 				s.cmdStore.Append(username, "Sync", []string{"sync"})
 			}
 			applog.Infof("/sync: finished for %s: code=%d timeout=%v err=%v", username, res.ExitCode, res.TimedOut, res.Err)
@@ -2480,7 +2480,7 @@ func (s *Server) autoSync(username string) {
 		if err := s.runner.PrepareSync(username); err != nil {
 			applog.Warnf("preparing the first sync failed for %s: %v", username, err)
 		}
-		res := s.runner.Run(username, 30*time.Second, "sync")
+		res := s.runner.Sync(username, 30*time.Second)
 		s.cmdStore.Append(username, "Auto sync", []string{"sync"})
 		if res.Err != nil || res.ExitCode != 0 || res.TimedOut {
 			applog.Warnf("auto git sync failed for %s: code=%d timeout=%v err=%v stderr=%q", username, res.ExitCode, res.TimedOut, res.Err, truncate(res.Stderr, 200))

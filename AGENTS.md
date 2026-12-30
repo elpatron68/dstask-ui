@@ -87,6 +87,9 @@ HTML, CSS and JS are Go string templates. There is no frontend build step; keep 
   `__MUSIC_STOP__|id=…` tokens, which the layout's JavaScript parses. Change both sides together.
 - Stations belong to task UUIDs, never to task numbers: dstask reuses numbers and assigns them
   separately on each computer. Use `loadMusic` and `updateMusic`, which convert old files.
+- dstask can only merge tasks. For the station file, Git calls this program during a sync
+  (`merge-stations`, see `internal/dstask/stations.go`), so use `Runner.Sync`, never `Run(…, "sync")`.
+  Commits that only contain stations are hidden in the history and not counted by `Runner.Undo`.
 - While music plays, pages are exchanged without a reload. Scripts inside `#page` run again each
   time: no global `let`/`const` and no listeners on `document` there.
 - `renderMarkdown` sanitizes the rendered HTML with bluemonday. Keep that step last;
