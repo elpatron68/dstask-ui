@@ -1,12 +1,15 @@
 package server
 
 import (
+	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/elpatron68/dstask-ui/internal/auth"
 	applog "github.com/elpatron68/dstask-ui/internal/log"
 	"github.com/elpatron68/dstask-ui/internal/music"
 )
@@ -110,4 +113,36 @@ func withMusicToken(token, msg string) string {
 		return msg
 	}
 	return token + "\n" + msg
+}
+
+// handleActiveMusic returns the station of the first running task that has one.
+func (s *Server) handleActiveMusic(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	username, _ := auth.UsernameFromRequest(r)
+	m, _, err := music.LoadForUser(s.cfg, username)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if len(m.Tasks) > 0 {
+		res := s.runner.Run(username, 5*time.Second, "show-active")
+		if err := resultError(res); err != nil {
+			applog.Warnf("show-active failed: %v", err)
+			http.Error(w, "dstask failed", http.StatusBadGateway)
+			return
+		}
+		tasks, _ := decodeTasksJSONFlexible(res.Stdout)
+		for _, task := range tasks {
+			id := str(firstOf(task, "id", "ID"))
+			if t, ok := m.Tasks[id]; ok && t.Type == "radio" && t.URL != "" {
+				writeJSON(w, map[string]any{"id": id, "name": t.Name, "url": t.URL})
+				return
+			}
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

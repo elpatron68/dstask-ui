@@ -232,6 +232,7 @@ th.act{width:150px}
     if (!current) return;
     try { sessionStorage.setItem(tabKey, JSON.stringify({ name: current.name, url: current.url, id: current.id, playing: playing })); } catch(_){ }
   }
+  let offered = null; // station of a running task, played on click
   function remembered(){
     try { return JSON.parse(sessionStorage.getItem(tabKey)); } catch(_){ return null; }
   }
@@ -356,8 +357,9 @@ th.act{width:150px}
 
   // Controls
   elPlay && elPlay.addEventListener('click', ()=>{
-    const last = remembered();
-    if (!current && last) { log('resume click'); setSrcAndPlay(last.name, last.url, { id: last.id }); }
+    const next = current ? null : (remembered() || offered);
+    if (next) { log('resume click'); setSrcAndPlay(next.name, next.url, { id: next.id }); }
+    else if (!current) { if (elLabel) elLabel.textContent = 'No running task has a station'; }
     else if (audio.paused) { log('play click'); audio.play().catch(e=>log('play rejected', e)); }
     else { log('pause click'); audio.pause(); remember(false); }
   });
@@ -424,6 +426,15 @@ th.act{width:150px}
   if (last && last.url) {
     if (last.playing) { setSrcAndPlay(last.name, last.url, { id: last.id }); }
     else if (elLabel) { elLabel.textContent = (last.name||last.url) + ' (paused)'; }
+  } else {
+    fetch('/music/active', { credentials: 'same-origin' })
+      .then(res=>res.status === 200 ? res.json() : null)
+      .then(station=>{
+        if (!station || current) return;
+        offered = station;
+        if (elLabel) elLabel.textContent = (station.name||station.url) + ' (click ▶️ to play)';
+      })
+      .catch(err=>log('active station failed', err));
   }
 })();
 </script>
@@ -851,6 +862,7 @@ func (s *Server) routes() {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		}
 	})
+	s.mux.HandleFunc("/music/active", s.handleActiveMusic)
 	s.mux.HandleFunc("/music/tasks/", func(w http.ResponseWriter, r *http.Request) {
 		username, _ := auth.UsernameFromRequest(r)
 		id := strings.TrimPrefix(r.URL.Path, "/music/tasks/")

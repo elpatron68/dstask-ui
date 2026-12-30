@@ -210,7 +210,7 @@ $env:DSTWEB_PASS='admin'
 
 You can equally specify `.\bin	dstask-web.exe -listen 0.0.0.0:9000` on Windows.
 
-Streams are always proxied through `/music/proxy`, so browsers receive audio from the same origin and difficult referer/CORS requirements of public radio services are handled by the server.
+Streams are proxied through `/music/proxy`, so browsers receive audio from the same origin and difficult referer/CORS requirements of public radio services are handled by the server. If the proxy cannot play a station, the browser requests it directly from the station. The play button offers the station of a running task.
 
 ## Configuration (`config.yaml`)
 
@@ -323,6 +323,7 @@ git branch --set-upstream-to=<remote>/<branch> master
 - `/tasks/action` (form UI), `POST /tasks/submit`
 - `POST /tasks/batch` (batch actions for selected IDs)
 - `/music/proxy?url=…` (server-side audio proxy with referer passthrough)
+- `/music/active` (GET station of a running task, 204 if there is none)
 - `/music/tasks/{id}` (GET latest mapping, PUT updates from stream player)
 - `/templates` (GET list, POST create), `/templates/new` (form), `/templates/{id}/edit` (GET form, POST update), `POST /templates/{id}/delete`
 - `/history` (latest changes with undo buttons)

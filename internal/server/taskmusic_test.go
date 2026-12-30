@@ -104,7 +104,13 @@ func TestDstask_StationOfRunningTask(t *testing.T) {
 	if f := edit(a); strings.Contains(f, "__MUSIC") {
 		t.Errorf("station of a pending task must not start: %s", f)
 	}
+	if rr := getAsAdmin(h, "/music/active"); rr.Code != http.StatusNoContent {
+		t.Errorf("pending task offered: %d %s", rr.Code, rr.Body)
+	}
 	run("1", "start")
+	if rr := getAsAdmin(h, "/music/active"); rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `"url":"https://example.com/a"`) {
+		t.Errorf("running task not offered: %d %s", rr.Code, rr.Body)
+	}
 	if f := edit(a); strings.Contains(f, "__MUSIC") {
 		t.Errorf("unchanged station must not restart: %s", f)
 	}
