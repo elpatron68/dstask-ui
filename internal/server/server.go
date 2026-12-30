@@ -117,6 +117,7 @@ details.music > div{margin:6px 0 0 16px}
 #music-player[hidden]{display:none}
 #mp-vol{width:100px}
 #mp-label{font-size:12px;color:var(--muted);max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#page[aria-busy="true"]{opacity:.6}
 .menu{position:relative}
 .play-station{padding:0 2px;border:none;background:none;font:inherit;cursor:pointer}
 .menu summary{cursor:pointer;list-style:none;padding:1px 8px;border:1px solid var(--border);border-radius:3px;background:var(--subtle);color:var(--fg)}
@@ -155,27 +156,6 @@ th.act{width:150px}
 .hovercard:hover .card{display:block}
 </style>
 </head><body>
-<nav>
-  <a href="/" class="{{if eq .Active "home"}}active{{end}}">Home</a>
-  <a href="/next?html=1" class="{{if eq .Active "next"}}active{{end}}">Next</a>
-  <a href="/open?html=1" class="{{if eq .Active "open"}}active{{end}}">Open</a>
-  <a href="/active?html=1" class="{{if eq .Active "active"}}active{{end}}">Active</a>
-  <a href="/paused?html=1" class="{{if eq .Active "paused"}}active{{end}}">Paused</a>
-  <a href="/resolved?html=1" class="{{if eq .Active "resolved"}}active{{end}}">Resolved</a>
-  <a href="/tags" class="{{if eq .Active "tags"}}active{{end}}">Tags</a>
-  <a href="/projects" class="{{if eq .Active "projects"}}active{{end}}">Projects</a>
-  <details class="menu"><summary{{with navMore .Active}} class="active">{{.}}{{else}}>More{{end}} ▾</summary><div class="items">
-    <a href="/unorganised?html=1" class="{{if eq .Active "unorganised"}}active{{end}}" title="Tasks without tags and project, in any context">Unorganised</a>
-    <a href="/templates" class="{{if eq .Active "templates"}}active{{end}}">Templates</a>
-    <a href="/context" class="{{if eq .Active "context"}}active{{end}}">Context</a>
-    <a href="/history" class="{{if eq .Active "history"}}active{{end}}">History</a>
-    <a href="/version" class="{{if eq .Active "version"}}active{{end}}">Version</a>
-  </div></details>
-  <a href="/tasks/new" class="new {{if eq .Active "new"}}active{{end}}">+ New task</a>
-  <form method="post" action="/undo" style="margin:0;">
-    <button type="submit" class="undo" title="Undo the last change">Undo</button>
-  </form>
-</nav>
 <script>
 // Keep at most one menu open, and close it with a click elsewhere or Escape
 (function(){
@@ -441,7 +421,18 @@ th.act{width:150px}
 
   // API for server-driven start/stop
   window.dstaskMusic = {
-    playRadio: (name, url, opts)=> setSrcAndPlay(name, url, opts),
+    isPlaying: ()=> !!current && !audio.paused,
+    playRadio: (name, url, opts)=>{
+      if (current && current.url === url && !audio.paused) {
+        // Already playing, e.g. for another task: do not interrupt it
+        current.id = (opts && opts.id) || '';
+        current.name = name;
+        setLabel(name || url);
+        remember(true);
+        return;
+      }
+      setSrcAndPlay(name, url, opts);
+    },
     // ids: tasks that were stopped; the station of another task keeps playing
     stop: (ids)=>{
       if (ids && current && current.id && ids.indexOf(current.id) < 0) return;
@@ -475,6 +466,49 @@ th.act{width:150px}
   }
 })();
 </script>
+<script>
+// Starts or stops the music if the message of the page contains a music token
+function dstaskFlash(){
+  // The message has been shown; do not repeat it on the next page
+  document.cookie = 'flash=; Max-Age=0; path=/';
+  const el = document.querySelector('.flash');
+  if (!el) return;
+  // The token ends at the first newline; the visible message follows
+  const [head, ...fields] = el.textContent.split('\n')[0].split('|');
+  const opts = {};
+  let url = '';
+  if (head.startsWith('__MUSIC_START__')) url = fields.shift() || '';
+  fields.forEach(f=>{ const [k, v] = f.split('='); opts[k] = v; });
+  if (url) {
+    window.dstaskMusic.playRadio(head.slice('__MUSIC_START__'.length), url, { id: opts.id, vol: parseFloat(opts.vol), muted: opts.muted === '1' });
+  } else if (head === '__MUSIC_STOP__') {
+    window.dstaskMusic.stop(opts.id ? opts.id.split(',') : null);
+  }
+}
+</script>
+<script>` + navigationScript + `</script>
+<div id="page">
+<nav>
+  <a href="/" class="{{if eq .Active "home"}}active{{end}}">Home</a>
+  <a href="/next?html=1" class="{{if eq .Active "next"}}active{{end}}">Next</a>
+  <a href="/open?html=1" class="{{if eq .Active "open"}}active{{end}}">Open</a>
+  <a href="/active?html=1" class="{{if eq .Active "active"}}active{{end}}">Active</a>
+  <a href="/paused?html=1" class="{{if eq .Active "paused"}}active{{end}}">Paused</a>
+  <a href="/resolved?html=1" class="{{if eq .Active "resolved"}}active{{end}}">Resolved</a>
+  <a href="/tags" class="{{if eq .Active "tags"}}active{{end}}">Tags</a>
+  <a href="/projects" class="{{if eq .Active "projects"}}active{{end}}">Projects</a>
+  <details class="menu"><summary{{with navMore .Active}} class="active">{{.}}{{else}}>More{{end}} ▾</summary><div class="items">
+    <a href="/unorganised?html=1" class="{{if eq .Active "unorganised"}}active{{end}}" title="Tasks without tags and project, in any context">Unorganised</a>
+    <a href="/templates" class="{{if eq .Active "templates"}}active{{end}}">Templates</a>
+    <a href="/context" class="{{if eq .Active "context"}}active{{end}}">Context</a>
+    <a href="/history" class="{{if eq .Active "history"}}active{{end}}">History</a>
+    <a href="/version" class="{{if eq .Active "version"}}active{{end}}">Version</a>
+  </div></details>
+  <a href="/tasks/new" class="new {{if eq .Active "new"}}active{{end}}">+ New task</a>
+  <form method="post" action="/undo" style="margin:0;">
+    <button type="submit" class="undo" title="Undo the last change">Undo</button>
+  </form>
+</nav>
 {{ if .Flash }}<div class="flash {{.Flash.Type}}" role="status">{{ with .Flash.MusicToken }}<span hidden>{{.}}
 </span>{{ end }}{{.Flash.Message}}</div>{{ end }}
 {{ template "content" . }}
@@ -495,95 +529,8 @@ th.act{width:150px}
   <a href="/__cmdlog?show=1&return={{.ReturnURL}}">Show recent dstask commands</a>
 </div>
 {{ end }}
-<script>
-// Read flash content to control music if present
-(function(){
-  // The message has been shown; do not repeat it on the next page
-  document.cookie = 'flash=; Max-Age=0; path=/';
-  const log = (...a)=>{ try{ console.log('[flash]', ...a); } catch(e){} };
-  function tryProcessFlash(){
-    var el = document.querySelector('.flash');
-    if(!el) { log('no .flash element found'); return false; }
-    var t = el.textContent || el.innerText || '';
-    log('flash text:', t.substring(0, 200));
-    var idx = t.indexOf('__MUSIC_START__');
-    if(idx >= 0){
-      var p = t.slice(idx).replace('__MUSIC_START__','');
-      // The token ends at the first newline; the visible message follows
-      p = p.split('\n')[0];
-      var i = p.indexOf('|');
-      var name = '';
-      var url = '';
-      var id = '';
-      var vol = undefined;
-      var muted = undefined;
-      if(i >= 0){
-        name = p.slice(0,i).trim();
-        var rest = p.slice(i+1).trim();
-        // split rest on '|' for k=v pairs
-        var parts = rest.split('|');
-        url = (parts.shift()||'').trim();
-        parts.forEach(function(seg){
-          var eq = seg.indexOf('=');
-          var k = eq>=0 ? seg.slice(0,eq) : seg;
-          var v = eq>=0 ? seg.slice(eq+1) : '';
-          k = (k||'').trim().toLowerCase(); v = (v||'').trim();
-          if (k === 'id') id = v;
-          else if (k === 'vol') { var f = parseFloat(v); if (!isNaN(f)) vol = f; }
-          else if (k === 'muted') { muted = (v === '1' || v === 'true'); }
-        });
-      } else {
-        // Fallback: finde URL-Beginn über http(s)://
-        var h = p.indexOf('http://');
-        if (h < 0) h = p.indexOf('https://');
-        if (h >= 0){
-          name = p.slice(0, h).replace(/[\s/\-]+$/,'').trim();
-          url = p.slice(h).trim();
-        }
-      }
-      // Remove trailing text after URL (e.g., "Task action applied")
-      if(url) {
-        var spaceIdx = url.indexOf(' ');
-        if(spaceIdx > 0) url = url.slice(0, spaceIdx);
-        var newlineIdx = url.indexOf('\n');
-        if(newlineIdx > 0) url = url.slice(0, newlineIdx);
-      }
-      log('parsed name:', name, 'url:', url.substring(0, 100), 'id:', id, 'vol:', vol, 'muted:', muted);
-      if(window.dstaskMusic && url){
-        log('calling playRadio');
-        window.dstaskMusic.playRadio(name, url, { id: id, vol: vol, muted: muted });
-        return true;
-      } else {
-        log('dstaskMusic not available yet');
-        return false;
-      }
-    }
-    var idx2 = t.indexOf('__MUSIC_STOP__');
-    if(idx2 >= 0){
-      if(window.dstaskMusic){
-        log('calling stop');
-        var ids = /\|id=([\d,]+)/.exec(t.slice(idx2));
-        window.dstaskMusic.stop(ids ? ids[1].split(',') : null);
-        return true;
-      } else {
-        log('dstaskMusic not available for stop');
-        return false;
-      }
-    }
-    return false;
-  }
-  // Try immediately, then retry if dstaskMusic not ready
-  if(!tryProcessFlash()){
-    var retries = 0;
-    var iv = setInterval(function(){
-      retries++;
-      if(tryProcessFlash() || retries >= 50){ // bis zu 5s warten
-        clearInterval(iv);
-      }
-    }, 100);
-  }
-})();
-</script>
+<script>dstaskFlash();</script>
+</div>
 </body></html>`))
 
 	s.routes()
@@ -612,7 +559,7 @@ func (s *Server) routes() {
 		params.Set("limit", "20")
 		u.RawQuery = params.Encode()
 		req, _ := http.NewRequest(http.MethodGet, u.String(), nil)
-		req.Header.Set("User-Agent", "dstask-web/0.4.0")
+		req.Header.Set("User-Agent", "dstask-web/0.4.1")
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
@@ -1981,7 +1928,7 @@ func (s *Server) routes() {
   {{template "musicFields" .}}
   <div style="margin-top:8px;">
     <button type="submit" title="Save changes to task">Update task</button>
-    <button type="button" onclick="window.location.href='{{.Referer}}'; return false;" style="margin-left:8px;" title="Cancel editing and return to previous page">cancel</button>
+    <a href="{{.Referer}}" style="margin-left:8px;" title="Cancel editing and return to previous page">Cancel</a>
   </div>
 </form>
 `)
