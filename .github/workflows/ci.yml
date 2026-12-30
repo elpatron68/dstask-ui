@@ -23,7 +23,12 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        go: [ '1.22.x' ]
+        # Go < 1.24 omits LC_UUID, which macOS 26 requires to start a binary
+        go: [ '1.26.x' ]
+        include:
+          # Minimum version from go.mod
+          - os: ubuntu-latest
+            go: '1.22.x'
     steps:
       - uses: actions/checkout@v7
       - name: Setup Go
@@ -138,7 +143,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.22.x'
+          go-version: '1.26.x'
       - name: Build
         env:
           GOOS: ${{ matrix.target.goos }}
