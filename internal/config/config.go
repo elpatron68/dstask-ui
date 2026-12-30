@@ -34,6 +34,8 @@ type Config struct {
 	Logging     LoggingConfig     `yaml:"logging"`
 	UI          UIConfig          `yaml:"ui"`
 	GitAutoSync bool              `yaml:"gitAutoSync"`
+	// DstaskAutoUpdate installs a suitable dstask at startup if it is missing or too old
+	DstaskAutoUpdate bool `yaml:"dstaskAutoUpdate"`
 }
 
 func Default() *Config {
@@ -45,6 +47,8 @@ func Default() *Config {
 		Logging:     LoggingConfig{Level: "info"},
 		UI:          UIConfig{ShowCommandLog: true, CommandLogMax: 200},
 		GitAutoSync: false,
+
+		DstaskAutoUpdate: true,
 	}
 }
 
@@ -128,6 +132,13 @@ func applyEnvOverrides(cfg *Config) {
 	if v := os.Getenv("DSTWEB_CMDLOG_MAX"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			cfg.UI.CommandLogMax = n
+		}
+	}
+	if v := os.Getenv("DSTWEB_DSTASK_AUTOUPDATE"); v != "" {
+		if v == "1" || strings.EqualFold(v, "true") {
+			cfg.DstaskAutoUpdate = true
+		} else if v == "0" || strings.EqualFold(v, "false") {
+			cfg.DstaskAutoUpdate = false
 		}
 	}
 	if v := os.Getenv("DSTWEB_GIT_AUTOSYNC"); v != "" {

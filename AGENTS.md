@@ -69,6 +69,8 @@ HTML, CSS and JS are Go string templates. There is no frontend build step; keep 
 - Pass each operator as its own argument and add no quotes. Attributes are only removed
   by explicit operators: `-tag`, `-project:x`, `due:none`.
 - Cover new commands in `dstask_integration_test.go`, which runs the real binary.
+- `internal/dstask/update.go` pins the dstask release that is installed automatically.
+  When changing `updateVersion`, update the checksums and the version in `ci.yml` too.
 - dstask output varies (JSON, wrapped JSON, plain text). Reuse the parsers in
   `util.go`, and extend `util_test.go` when changing them.
 - Flash text also carries the `__MUSIC_START__name|url|id=…|vol=…` and

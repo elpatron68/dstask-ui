@@ -102,7 +102,9 @@ Once signed in you can open **Tasks → New** to create a task and attach a radi
 4. Starting the task triggers playback in the floating player (bottom-right). Volume & mute state persist per task across sessions.
 
 ### First-start behavior (setup flow)
-- **dstask binary check**: The binary is taken from `config.yaml` or discovered via PATH. If not found, the server opens the releases page and returns an OS-specific instruction message to install/place `dstask` (see Troubleshooting).
+- **dstask binary check**: The binary is taken from `config.yaml` or discovered via PATH. If it is missing or older than 1.2, the server downloads dstask v1.4.0 from the official GitHub releases, verifies its checksum and installs it to `~/.dstask-ui/bin` for its own use. Your existing installation is not changed.
+  - Disable this with `dstaskAutoUpdate: false` or `DSTWEB_DSTASK_AUTOUPDATE=false`.
+  - Without a suitable download (e.g. Linux on ARM64) or without network access, an outdated dstask is used with a warning in the log. If dstask is missing, the server opens the releases page and shows installation instructions (see Troubleshooting).
 - **`.dstask` repo check**: For each user (per `repos`) we check whether the `.dstask` directory exists.
   - If missing: the app tries to initialize the `dstask` repository non-interactively (auto-answer "y"). This creates the local structure only; no Git remote is configured.
   - The home page shows whether a `.git` repo is present and whether a remote is configured.
@@ -239,6 +241,7 @@ ui:
   - If it points to `.dstask`, that directory is used directly.
 - At runtime, `dstaskBin` can be overridden via `DSTWEB_DSTASK_BIN`.
 - Listen address can be overridden via `DSTWEB_LISTEN` (e.g., `:8080` or `127.0.0.1:3000`).
+- Automatic installation of dstask can be toggled via `dstaskAutoUpdate` or `DSTWEB_DSTASK_AUTOUPDATE` (`true|false`, default `true`).
 - Auto sync can be toggled via `gitAutoSync` or the `DSTWEB_GIT_AUTOSYNC` environment variable (`true|false`).
 - Logging level can be overridden via `DSTWEB_LOG_LEVEL`.
 - Command log UI can be overridden via `DSTWEB_UI_SHOW_CMDLOG` (true/false) and `DSTWEB_CMDLOG_MAX` (int).
