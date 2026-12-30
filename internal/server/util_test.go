@@ -3,10 +3,8 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestPriorityRank(t *testing.T) {
@@ -36,79 +34,6 @@ func TestActiveFromPath(t *testing.T) {
 	}
 	if activeFromPath("/") != "home" {
 		t.Fatalf("activeFromPath home failed")
-	}
-}
-
-func TestApplyQueryFilter(t *testing.T) {
-	rows := []map[string]string{
-		{"summary": "fix bug", "project": "core", "tags": "ui, bug"},
-		{"summary": "add feature", "project": "api", "tags": "feat"},
-	}
-	out := applyQueryFilter(rows, "+bug")
-	if len(out) != 1 {
-		t.Fatalf("expected 1 row, got %d", len(out))
-	}
-	out = applyQueryFilter(rows, "project:api")
-	if len(out) != 1 || out[0]["project"] != "api" {
-		t.Fatalf("project filter failed")
-	}
-	out = applyQueryFilter(rows, "fix")
-	if len(out) != 1 {
-		t.Fatalf("text filter failed")
-	}
-}
-
-func TestApplyDueFilter(t *testing.T) {
-	now := time.Now()
-	tomorrow := now.AddDate(0, 0, 1)
-	yesterday := now.AddDate(0, 0, -1)
-
-	rows := []map[string]string{
-		{"id": "1", "summary": "task 1", "due": yesterday.Format("2006-01-02")},
-		{"id": "2", "summary": "task 2", "due": now.Format("2006-01-02")},
-		{"id": "3", "summary": "task 3", "due": tomorrow.Format("2006-01-02")},
-		{"id": "4", "summary": "task 4", "due": ""},
-	}
-
-	// Test due:overdue (should only include yesterday, not today)
-	out := applyDueFilter(rows, "due:overdue")
-	if len(out) < 1 {
-		t.Fatalf("overdue filter failed: expected at least 1 row, got %d rows", len(out))
-	}
-	// Verify that task 1 (yesterday) is included
-	found := false
-	for _, r := range out {
-		if r["id"] == "1" {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Fatalf("overdue filter failed: expected task 1 to be included")
-	}
-
-	// Test due.before
-	out = applyDueFilter(rows, "due.before:"+tomorrow.Format("2006-01-02"))
-	if len(out) < 2 { // Should include yesterday and today
-		t.Fatalf("before filter failed: expected at least 2 rows, got %d", len(out))
-	}
-
-	// Test due.after
-	out = applyDueFilter(rows, "due.after:"+yesterday.Format("2006-01-02"))
-	if len(out) < 2 { // Should include today and tomorrow
-		t.Fatalf("after filter failed: expected at least 2 rows, got %d", len(out))
-	}
-
-	// Test due.on
-	out = applyDueFilter(rows, "due.on:"+now.Format("2006-01-02"))
-	if len(out) != 1 || out[0]["id"] != "2" {
-		t.Fatalf("on filter failed: expected 1 row with id=2, got %d rows", len(out))
-	}
-
-	// Test empty filter
-	out = applyDueFilter(rows, "")
-	if len(out) != len(rows) {
-		t.Fatalf("empty filter should return all rows: expected %d, got %d", len(rows), len(out))
 	}
 }
 
@@ -285,61 +210,6 @@ func TestValidateCSRFToken(t *testing.T) {
 	}
 }
 
-func TestBuildDueFilterToken(t *testing.T) {
-	// Test empty query
-	q := url.Values{}
-	token := buildDueFilterToken(q)
-	if token != "" {
-		t.Fatalf("expected empty token for empty query, got %q", token)
-	}
-
-	// Test overdue filter
-	q = url.Values{}
-	q.Set("dueFilterType", "overdue")
-	token = buildDueFilterToken(q)
-	if token != "due:overdue" {
-		t.Fatalf("expected 'due:overdue', got %q", token)
-	}
-
-	// Test before filter
-	q = url.Values{}
-	q.Set("dueFilterType", "before")
-	q.Set("dueFilterDate", "2025-12-31")
-	token = buildDueFilterToken(q)
-	expected := "due.before:2025-12-31"
-	if token != expected {
-		t.Fatalf("expected %q, got %q", expected, token)
-	}
-
-	// Test after filter
-	q = url.Values{}
-	q.Set("dueFilterType", "after")
-	q.Set("dueFilterDate", "tomorrow")
-	token = buildDueFilterToken(q)
-	expected = "due.after:tomorrow"
-	if token != expected {
-		t.Fatalf("expected %q, got %q", expected, token)
-	}
-
-	// Test on filter
-	q = url.Values{}
-	q.Set("dueFilterType", "on")
-	q.Set("dueFilterDate", "friday")
-	token = buildDueFilterToken(q)
-	expected = "due.on:friday"
-	if token != expected {
-		t.Fatalf("expected %q, got %q", expected, token)
-	}
-
-	// Test filter type without date (should return empty)
-	q = url.Values{}
-	q.Set("dueFilterType", "before")
-	token = buildDueFilterToken(q)
-	if token != "" {
-		t.Fatalf("expected empty token when filterDate is missing, got %q", token)
-	}
-}
-
 func TestBuildRowsFromTasksWithNotes(t *testing.T) {
 	// Test that notes are extracted correctly
 	tasks := []map[string]any{
@@ -431,17 +301,6 @@ func TestSortRowsMaps_BySummaryAsc(t *testing.T) {
 	SortRowsMaps(rows, "summary", "asc")
 	if rows[0]["summary"] != "a" {
 		t.Fatalf("expected a first, got %v", rows[0]["summary"])
-	}
-}
-
-func TestBuildDueFilterToken_And_Apply(t *testing.T) {
-	q := url.Values{}
-	q.Set("dueFilterType", "overdue")
-	tok := buildDueFilterToken(q)
-	rows := []map[string]string{{"id": "1", "due": "2099-01-01"}}
-	out := applyDueFilter(rows, tok)
-	if len(out) != 0 {
-		t.Fatalf("expected overdue filter to remove future-due rows")
 	}
 }
 

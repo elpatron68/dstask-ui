@@ -70,6 +70,27 @@ func newDstaskServer(t *testing.T) (h http.Handler, post func(path string, form 
 	return h, post, run
 }
 
+func getAsAdmin(h http.Handler, path string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req.SetBasicAuth("admin", "admin")
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	return rr
+}
+
+// visibleTasks returns the names that occur in the table of a list page.
+func visibleTasks(body string, names []string) []string {
+	_, body, _ = strings.Cut(body, "<tbody>")
+	body, _, _ = strings.Cut(body, "</tbody>")
+	var found []string
+	for _, n := range names {
+		if strings.Contains(body, n) {
+			found = append(found, n)
+		}
+	}
+	return found
+}
+
 func TestDstask_EditTask(t *testing.T) {
 	_, post, run := newDstaskServer(t)
 	post("/tasks", url.Values{"summary": {"Alpha"}, "tags": {"work,home"}, "project": {"my project"}, "due": {"2027-01-01"}})
@@ -129,10 +150,7 @@ func TestDstask_Lists(t *testing.T) {
 	h, _, run := newDstaskServer(t)
 	get := func(path string) string {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodGet, path, nil)
-		req.SetBasicAuth("admin", "admin")
-		rr := httptest.NewRecorder()
-		h.ServeHTTP(rr, req)
+		rr := getAsAdmin(h, path)
 		if rr.Code != http.StatusOK {
 			t.Fatalf("GET %s: status %d", path, rr.Code)
 		}

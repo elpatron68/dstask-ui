@@ -29,7 +29,7 @@ func TestRenderExportTable_ShowsHovercard_NoButton(t *testing.T) {
             "notes":    "Hello\n\n- a\n- b",
         },
     }
-    s.renderExportTable(rr, req, "Open", rows)
+    s.renderExportTable(rr, req, "Open", rows, "")
     body := rr.Body.String()
     if !strings.Contains(body, "hovercard") {
         t.Fatalf("expected hovercard in output, got: %s", body)

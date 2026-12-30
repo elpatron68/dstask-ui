@@ -4,6 +4,7 @@ import (
 	"html/template"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -150,7 +151,7 @@ func (s *Server) renderListHTML(w http.ResponseWriter, r *http.Request, title st
 
 // renderExportTable rendert Tasks aus `dstask export` als Tabelle.
 // `rows` erwartet bereits gefilterte/aufbereitete Zeilen.
-func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title string, rows []map[string]string) {
+func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title string, rows []map[string]string, filterError string) {
 	t := template.Must(s.layoutTpl.Clone())
 	// load per-user music map to flag tasks with stream linkage (used later when building rows)
 	username, _ := auth.UsernameFromRequest(r)
@@ -185,19 +186,40 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
 <h2>{{.Title}}</h2>
 <form method="get" style="margin-bottom:8px">
   <input type="hidden" name="html" value="1"/>
-  <input name="q" value="{{.Q}}" placeholder="Filter: +tag project:foo text" style="width:50%" />
-  <label style="margin-left:8px;">Due filter:
-    <select name="dueFilterType" style="margin-left:4px;">
-      <option value="">(none)</option>
-      <option value="before" {{if eq .DueFilterType "before"}}selected{{end}}>before</option>
-      <option value="after" {{if eq .DueFilterType "after"}}selected{{end}}>after</option>
-      <option value="on" {{if eq .DueFilterType "on"}}selected{{end}}>on</option>
-      <option value="overdue" {{if eq .DueFilterType "overdue"}}selected{{end}}>overdue</option>
+  <input name="q" value="{{.Q}}" placeholder="+tag -tag +team:* project:foo text" title="+tag, -tag, +prefix* (tags starting with prefix), +* (any tag), -* (no tag), project:name, project:&quot;two words&quot;, -project:name, text" style="width:40%" />
+  <span style="margin-left:8px;">Priority:
+    {{range .Priorities}}<label style="margin-left:4px;"><input type="checkbox" name="priority" value="{{.Name}}" {{if .Selected}}checked{{end}}/>{{.Name}}</label>{{end}}
+  </span>
+  <label style="margin-left:8px;">Due:
+    <select name="dueFilterType" id="dueFilterType" style="margin-left:4px;">
+      <option value="">(all)</option>
+      {{range .DueFilters}}<option value="{{.Name}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}
     </select>
-    <input name="dueFilterDate" value="{{.DueFilterDate}}" placeholder="friday / 2025-12-31" style="width:180px; margin-left:4px;" {{if eq .DueFilterType "overdue"}}disabled{{end}} />
   </label>
-  <button type="submit" style="margin-left:8px;">Filtern</button>
+  <input name="dueFilterDate" id="dueFilterDate" value="{{.DueFilterDate}}" placeholder="friday / 2025-12-31" aria-label="Due date" style="width:150px; margin-left:4px;" />
+  <input name="dueFilterTo" id="dueFilterTo" value="{{.DueFilterTo}}" placeholder="to: 2025-12-31" aria-label="Due date until" style="width:150px; margin-left:4px;" />
+  <button type="submit" style="margin-left:8px;">Filter</button>
+  <a href="?html=1" style="margin-left:8px;">Reset</a>
 </form>
+<script>
+// Show only the date fields that the selected due filter uses
+(function(){
+  var type = document.getElementById('dueFilterType');
+  function update(){
+    var from = ['before','after','on','between'].indexOf(type.value) >= 0;
+    var to = type.value === 'between';
+    [['dueFilterDate', from], ['dueFilterTo', to]].forEach(function(f){
+      var el = document.getElementById(f[0]);
+      el.style.display = f[1] ? '' : 'none';
+      el.disabled = !f[1];
+    });
+  }
+  type.addEventListener('change', update);
+  update();
+})();
+</script>
+{{if .FilterError}}<div role="alert" style="background:#fee2e2;border:1px solid #fca5a5;color:#991b1b;padding:8px;margin-bottom:8px;">{{.FilterError}}</div>
+{{else if not .Rows}}<p>No matching tasks.</p>{{end}}
 <table border="1" cellpadding="4" cellspacing="0">
   <thead><tr>
     <th style="width:28px;"></th>
@@ -374,13 +396,27 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
 		pagination["LastURL"] = buildPageURL(totalPages)
 	}
 
-	dueFilterType := q.Get("dueFilterType")
-	dueFilterDate := q.Get("dueFilterDate")
+	type option struct {
+		Name, Label string
+		Selected    bool
+	}
+	var dueFilters, priorityOptions []option
+	for _, o := range [][2]string{
+		{"overdue", "overdue (incl. today)"}, {"this-week", "this week"}, {"next-week", "next week"},
+		{"this-month", "this month"}, {"next-month", "next month"}, {"none", "no due date"}, {"any", "any due date"},
+		{"on", "on"}, {"before", "until (inclusive)"}, {"after", "from (inclusive)"}, {"between", "between"},
+	} {
+		dueFilters = append(dueFilters, option{o[0], o[1], q.Get("dueFilterType") == o[0]})
+	}
+	for _, p := range priorities {
+		priorityOptions = append(priorityOptions, option{p, p, slices.Contains(q["priority"], p)})
+	}
 	csrfToken := s.ensureCSRFToken(w, r)
 	_ = t.Execute(w, map[string]any{"Title": title, "Rows": rowsAny, "Q": q.Get("q"), "Active": activeFromPath(r.URL.Path),
 		"Flash":      s.getFlash(r),
 		"ShowCmdLog": show, "CmdEntries": entries, "MoreURL": moreURL, "CanShowMore": canMore, "ReturnURL": ret,
-		"DueFilterType": dueFilterType, "DueFilterDate": dueFilterDate, "CSRFToken": csrfToken,
+		"DueFilters": dueFilters, "DueFilterDate": q.Get("dueFilterDate"), "DueFilterTo": q.Get("dueFilterTo"),
+		"Priorities": priorityOptions, "FilterError": filterError, "CSRFToken": csrfToken,
 		"Pagination": pagination,
 		"Sort": map[string]string{
 			"ID": mk("id"), "Status": mk("status"), "Summary": mk("summary"), "Project": mk("project"), "Priority": mk("priority"), "Due": mk("due"), "Tags": mk("tags"),
