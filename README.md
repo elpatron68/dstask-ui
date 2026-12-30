@@ -335,6 +335,7 @@ git branch --set-upstream-to=<remote>/<branch> master
 - Basic Auth via bcrypt hashes or env fallback
 - Whitelist of allowed `dstask` commands, no arbitrary CLI
 - Timeouts: 5s for lists, 10s for mutating actions, 30s for sync
+- CSRF protection: state-changing requests from other sites are rejected based on `Sec-Fetch-Site`/`Origin`. Behind a reverse proxy without HTTPS, forward the original `Host` header; otherwise the browser's `Origin` does not match and requests get a 403.
 
 ## Roadmap / Next steps
 
@@ -343,7 +344,6 @@ git branch --set-upstream-to=<remote>/<branch> master
 - Task edit form (web variant of `modify` command)
 - Projects/Tags convenience links (click project/tag to filter)
 - Help page (display `usage.md` in app)
-- Security/UX polish (CSRF tokens, confirm dialogs, pagination)
 
 ## License
 

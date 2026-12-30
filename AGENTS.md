@@ -24,6 +24,7 @@ features, even if the local toolchain is newer.
 |---|---|
 | `cmd/dstask-web/` | Entry point: config, users, startup checks, HTTP server |
 | `internal/server/server.go` | Base layout, all routes (`routes()`), flash, CSRF token, auto sync |
+| `internal/server/csrf.go` | Cross-origin check for state-changing requests |
 | `internal/server/render.go` | Task, project and plain-text list rendering, pagination |
 | `internal/server/util.go` | Parsing dstask output, filters, sorting, due dates, Markdown |
 | `internal/dstask/` | Runs the `dstask` binary; Git remote/clone/upstream; startup checks |
@@ -44,8 +45,10 @@ HTML, CSS and JS are Go string templates. There is no frontend build step; keep 
   for the footer with `s.cmdStore.Append`.
 - After a POST: `s.setFlash(...)`, then redirect with `http.StatusSeeOther`.
 - Use `html/template` escaping. Return `template.HTML` only for sanitized content.
-- New POST forms should include the CSRF token (`ensureCSRFToken`) and check it
-  with `validateCSRFToken`, as `/tasks/batch` does.
+- CSRF: `crossOriginProtection` (`csrf.go`) covers all routes, but only for unsafe
+  methods. Never change state in a GET handler; check for POST/PUT/DELETE. Forms need no
+  token (`/tasks/batch` still checks one additionally). Add new mutating routes to
+  `TestMutatingRoutesRejectCrossOrigin`.
 - Use `filepath` for paths and keep Windows working.
 - New logs, errors, UI text and docs are in English. Some older comments and
   messages are still German.

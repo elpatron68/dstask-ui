@@ -2011,10 +2011,16 @@ func (s *Server) routes() {
 		applog.Infof("/tasks: %s %s", r.Method, r.URL.Path)
 		// Parse path parts
 		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-		// Handle task actions via GET or POST first (start|stop|done|remove|log)
+		// Handle task actions first (start|stop|done|remove|log)
 		if len(parts) == 3 && parts[0] == "tasks" {
 			act := strings.TrimSpace(parts[2])
 			if act == "start" || act == "stop" || act == "done" || act == "remove" || act == "log" {
+				// POST only: GET would bypass the cross-origin check (e.g. via <img src>)
+				if r.Method != http.MethodPost {
+					w.Header().Set("Allow", http.MethodPost)
+					http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+					return
+				}
 				id := strings.TrimSpace(parts[1])
 				if id == "" {
 					http.NotFound(w, r)
@@ -3052,7 +3058,7 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		realm := "dstask"
-		authMiddleware := auth.BasicAuthMiddleware(s.userStore, realm, protected)
+		authMiddleware := auth.BasicAuthMiddleware(s.userStore, realm, crossOriginProtection(protected))
 		authMiddleware.ServeHTTP(w, r)
 	})
 }
