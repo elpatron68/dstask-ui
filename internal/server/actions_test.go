@@ -131,7 +131,7 @@ func TestDstask_UndoSeveral(t *testing.T) {
 
 	// An undo that fails halfway is rolled back and keeps local changes
 	repo := strings.TrimSpace(run("git", "rev-parse", "--show-toplevel"))
-	file := filepath.Join(repo, "music-map.yaml")
+	file := filepath.Join(repo, "local.txt")
 	write := func(content string) {
 		t.Helper()
 		if err := os.WriteFile(file, []byte(content), 0644); err != nil {

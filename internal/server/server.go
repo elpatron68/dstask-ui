@@ -2,6 +2,7 @@ package server
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"html/template"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/elpatron68/dstask-ui/internal/auth"
@@ -27,6 +29,7 @@ type Server struct {
 	runner    *dstask.Runner
 	cmdStore  *ui.CommandLogStore
 	uiCfg     config.UIConfig
+	musicMu   sync.Mutex // guards the station files
 }
 
 const faviconSVG = `<?xml version="1.0" encoding="UTF-8"?>
@@ -451,6 +454,8 @@ th.act{width:150px}
   });
 
   const last = remembered();
+  // v0.4.1 and older remembered the number of the task instead of its UUID
+  if (last && last.id && !last.id.includes('-')) last.id = '';
   if (last && last.url) {
     if (last.playing) { setSrcAndPlay(last.name, last.url, { id: last.id }); }
     else { setLabel((last.name||last.url) + ' (paused)'); }
@@ -772,6 +777,7 @@ func (s *Server) routes() {
 			return
 		}
 		username, _ := auth.UsernameFromRequest(r)
+		tasks := s.musicTasks(username, action)
 		var ok, skipped, failed int
 		var changed []string
 		for _, id := range ids {
@@ -786,7 +792,7 @@ func (s *Server) routes() {
 				failed++
 			} else {
 				ok++
-				changed = append(changed, id)
+				changed = append(changed, tasks[id])
 			}
 		}
 		msg := fmt.Sprintf("Batch %s: %d ok, %d skipped, %d failed", action, ok, skipped, failed)
@@ -819,7 +825,7 @@ func (s *Server) routes() {
 		username, _ := auth.UsernameFromRequest(r)
 		switch r.Method {
 		case http.MethodGet:
-			m, _, err := music.LoadForUser(s.cfg, username)
+			m, err := s.loadMusic(username)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
@@ -832,12 +838,16 @@ func (s *Server) routes() {
 				return
 			}
 			if m.Version == 0 {
-				m.Version = 1
+				m.Version = music.Version
 			}
 			if m.Tasks == nil {
 				m.Tasks = map[string]music.TaskMusic{}
 			}
-			if _, err := music.SaveForUser(s.cfg, username, &m); err != nil {
+			err := s.updateMusic(username, func(current *music.Map) bool {
+				*current = m
+				return true
+			})
+			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
@@ -854,18 +864,19 @@ func (s *Server) routes() {
 			http.Error(w, "missing id", http.StatusBadRequest)
 			return
 		}
-		m, path, err := music.LoadForUser(s.cfg, username)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+		uuid := s.taskUUID(username, id)
+		if uuid == "" {
+			http.Error(w, "not found", http.StatusNotFound)
 			return
 		}
 		switch r.Method {
 		case http.MethodGet:
-			if m.Tasks == nil {
-				http.Error(w, "not found", http.StatusNotFound)
+			m, err := s.loadMusic(username)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
-			tm, ok := m.Tasks[id]
+			tm, ok := m.Tasks[uuid]
 			if !ok {
 				http.Error(w, "not found", http.StatusNotFound)
 				return
@@ -885,24 +896,25 @@ func (s *Server) routes() {
 				http.Error(w, "invalid json", http.StatusBadRequest)
 				return
 			}
-			if m.Tasks == nil {
-				m.Tasks = map[string]music.TaskMusic{}
-			}
-			m.Tasks[id] = tm
-			if _, err := music.SaveForUser(s.cfg, username, m); err != nil {
+			err := s.updateMusic(username, func(m *music.Map) bool {
+				m.Tasks[uuid] = tm
+				return true
+			})
+			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
-			writeJSON(w, map[string]any{"ok": true, "path": path})
+			writeJSON(w, map[string]any{"ok": true})
 		case http.MethodDelete:
-			if m.Tasks != nil {
-				delete(m.Tasks, id)
-			}
-			if _, err := music.SaveForUser(s.cfg, username, m); err != nil {
+			err := s.updateMusic(username, func(m *music.Map) bool {
+				delete(m.Tasks, uuid)
+				return true
+			})
+			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
-			writeJSON(w, map[string]any{"ok": true, "path": path})
+			writeJSON(w, map[string]any{"ok": true})
 		default:
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		}
@@ -1707,7 +1719,15 @@ func (s *Server) routes() {
 			}
 		}
 		if id != "" {
-			if err := s.saveTaskMusic(username, id, r.Form, true); err != nil {
+			var err error
+			if strings.TrimSpace(r.FormValue("music_url")) != "" {
+				if uuid := s.taskUUID(username, id); uuid != "" {
+					err = s.saveTaskMusic(username, uuid, r.Form)
+				} else {
+					err = errors.New("the new task was not found")
+				}
+			}
+			if err != nil {
 				applog.Warnf("failed to save music for task %s: %v", id, err)
 				s.setFlash(w, "warning", "Task created, but the music station could not be saved")
 				http.Redirect(w, r, "/open?html=1", http.StatusSeeOther)
@@ -1747,12 +1767,13 @@ func (s *Server) routes() {
 					return
 				}
 				username, _ := auth.UsernameFromRequest(r)
+				tasks := s.musicTasks(username, act)
 				if err := s.runTaskAction(username, act, id, r.FormValue("note")); err != nil {
 					applog.Warnf("/tasks action failed: %s %s: %v", act, id, err)
 					s.setFlash(w, "error", "Task action failed: "+err.Error())
 				} else {
 					applog.Infof("/tasks action ok: %s %s", act, id)
-					s.setFlash(w, "success", withMusicToken(s.musicToken(username, act, id), "Task action applied"))
+					s.setFlash(w, "success", withMusicToken(s.musicToken(username, act, tasks[id]), "Task action applied"))
 					s.autoSync(username)
 				}
 				http.Redirect(w, r, "/open?html=1", http.StatusSeeOther)
@@ -1862,10 +1883,10 @@ func (s *Server) routes() {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			t := template.Must(s.layoutTpl.Clone())
 			// Load existing music mapping for this task
-			mm, _, _ := music.LoadForUser(s.cfg, username)
+			mm, _ := s.loadMusic(username)
 			var mtype, mname, murl, mpath string
 			if mm != nil {
-				if tm, ok := mm.Tasks[id]; ok {
+				if tm, ok := mm.Tasks[str(firstOf(task, "uuid", "UUID"))]; ok {
 					mtype, mname, murl, mpath = tm.Type, tm.Name, tm.URL, tm.Path
 				}
 			}
@@ -1999,17 +2020,18 @@ func (s *Server) routes() {
 				http.Redirect(w, r, "/tasks/"+id+"/edit", http.StatusSeeOther)
 				return
 			}
-			before := s.musicToken(username, "start", id)
-			if err := s.saveTaskMusic(username, id, r.Form, false); err != nil {
+			uuid := str(firstOf(task, "uuid", "UUID"))
+			before := s.musicToken(username, "start", uuid)
+			if err := s.saveTaskMusic(username, uuid, r.Form); err != nil {
 				applog.Warnf("failed to save music for task %s: %v", id, err)
 			}
 			s.autoSync(username)
 			// If the task is already running, the player follows a changed station
-			token := s.musicToken(username, "start", id)
+			token := s.musicToken(username, "start", uuid)
 			if str(firstOf(task, "status")) != "active" || token == before {
 				token = ""
 			} else if token == "" {
-				token = musicStopToken(id)
+				token = musicStopToken(uuid)
 			}
 			s.setFlash(w, "success", withMusicToken(token, "Task updated successfully"))
 			// Redirect to return_to from form if available, otherwise try referer, otherwise /open
@@ -2050,11 +2072,12 @@ func (s *Server) routes() {
 			return
 		}
 		username, _ := auth.UsernameFromRequest(r)
+		tasks := s.musicTasks(username, action)
 		if err := s.runTaskAction(username, action, id, note); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		s.setFlash(w, "success", withMusicToken(s.musicToken(username, action, id), "Task action applied"))
+		s.setFlash(w, "success", withMusicToken(s.musicToken(username, action, tasks[id]), "Task action applied"))
 		s.autoSync(username)
 		http.Redirect(w, r, "/open?html=1", http.StatusSeeOther)
 	})
@@ -2227,7 +2250,7 @@ func (s *Server) routes() {
 				applog.Warnf("/sync: preparing the first sync failed for %s: %v", username, prepErr)
 				res = dstask.Result{Err: prepErr, ExitCode: -1, Stderr: prepErr.Error()}
 			} else {
-				res = s.runner.Run(username, 30*time.Second, "sync")
+				res = s.runner.Sync(username, 30*time.Second)
 				s.cmdStore.Append(username, "Sync", []string{"sync"})
 			}
 			applog.Infof("/sync: finished for %s: code=%d timeout=%v err=%v", username, res.ExitCode, res.TimedOut, res.Err)
@@ -2457,7 +2480,7 @@ func (s *Server) autoSync(username string) {
 		if err := s.runner.PrepareSync(username); err != nil {
 			applog.Warnf("preparing the first sync failed for %s: %v", username, err)
 		}
-		res := s.runner.Run(username, 30*time.Second, "sync")
+		res := s.runner.Sync(username, 30*time.Second)
 		s.cmdStore.Append(username, "Auto sync", []string{"sync"})
 		if res.Err != nil || res.ExitCode != 0 || res.TimedOut {
 			applog.Warnf("auto git sync failed for %s: code=%d timeout=%v err=%v stderr=%q", username, res.ExitCode, res.TimedOut, res.Err, truncate(res.Stderr, 200))

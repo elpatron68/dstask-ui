@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/elpatron68/dstask-ui/internal/auth"
+	"github.com/elpatron68/dstask-ui/internal/dstask"
 	applog "github.com/elpatron68/dstask-ui/internal/log"
 	"github.com/elpatron68/dstask-ui/internal/music"
 )
@@ -73,56 +75,167 @@ func addedTaskID(out string) string {
 	return ""
 }
 
-// saveTaskMusic stores the station from the task form. For a new task, a
-// station of an earlier task is discarded, because dstask reuses IDs.
-func (s *Server) saveTaskMusic(username, id string, form url.Values, isNew bool) error {
-	m, _, err := music.LoadForUser(s.cfg, username)
-	if err != nil {
-		return err
+// taskUUIDs returns the UUIDs of all unresolved tasks by their number,
+// regardless of the context. The command is show-open or show-templates.
+func (s *Server) taskUUIDs(username, command string) (map[string]string, error) {
+	res := s.runner.Run(username, 5*time.Second, command, "--")
+	if err := resultError(res); err != nil {
+		return nil, err
 	}
-	old, exists := m.Tasks[id]
-	if isNew && exists {
-		delete(m.Tasks, id)
-		old = music.TaskMusic{}
+	tasks, ok := decodeTasksJSONFlexible(res.Stdout)
+	if !ok {
+		return nil, errors.New("unexpected output of dstask " + command)
 	}
-	kind := strings.TrimSpace(form.Get("music_type"))
-	station := music.TaskMusic{
-		Type:   "radio",
-		Name:   strings.TrimSpace(form.Get("music_name")),
-		URL:    strings.TrimSpace(form.Get("music_url")),
-		Volume: old.Volume,
-		Muted:  old.Muted,
-	}
-	if station.Volume == 0 {
-		station.Volume = defaultMusicVolume
-	}
-	switch {
-	case station.URL != "" && (kind == "radio" || kind == "" && old.Type == ""):
-		m.Tasks[id] = station
-	case kind == "" && old.Type == "radio":
-		delete(m.Tasks, id)
-	default:
-		if !(isNew && exists) {
-			return nil // nothing to change
+	uuids := map[string]string{}
+	for _, t := range tasks {
+		if id, uuid := str(firstOf(t, "id", "ID")), str(firstOf(t, "uuid", "UUID")); id != "" && uuid != "" {
+			uuids[id] = uuid
 		}
+	}
+	return uuids, nil
+}
+
+// taskUUID returns the UUID of a task given by number or UUID, or "".
+func (s *Server) taskUUID(username, id string) string {
+	if dstask.IsUUID(id) {
+		return id
+	}
+	uuids, err := s.taskUUIDs(username, "show-open")
+	if err != nil {
+		applog.Warnf("task %s not found for %s: %v", id, username, err)
+	}
+	return uuids[id]
+}
+
+// loadMusic returns the stations of the user by task UUID.
+func (s *Server) loadMusic(username string) (*music.Map, error) {
+	s.musicMu.Lock()
+	defer s.musicMu.Unlock()
+	return s.loadMusicLocked(username)
+}
+
+// updateMusic changes the stations of the user. They are saved if change
+// returns true.
+func (s *Server) updateMusic(username string, change func(m *music.Map) bool) error {
+	s.musicMu.Lock()
+	defer s.musicMu.Unlock()
+	m, err := s.loadMusicLocked(username)
+	if err != nil || !change(m) {
+		return err
 	}
 	_, err = music.SaveForUser(s.cfg, username, m)
 	return err
 }
 
+// loadMusicLocked also converts stations that v0.4.1 and older stored by task
+// number. This is saved at once, even for a GET request, because dstask may
+// give the number to another task later.
+func (s *Server) loadMusicLocked(username string) (*music.Map, error) {
+	m, _, err := music.LoadForUser(s.cfg, username)
+	if err != nil {
+		return nil, err
+	}
+	var numbers []string
+	for id := range m.Tasks {
+		if !dstask.IsUUID(id) {
+			numbers = append(numbers, id)
+		}
+	}
+	if len(numbers) == 0 {
+		return m, nil
+	}
+	uuids, err := s.taskUUIDs(username, "show-open")
+	if err != nil {
+		applog.Warnf("converting stations failed for %s: %v", username, err)
+		return m, nil
+	}
+	templates, err := s.taskUUIDs(username, "show-templates")
+	if err != nil {
+		applog.Warnf("converting stations failed for %s: %v", username, err)
+		return m, nil
+	}
+	for id, uuid := range templates {
+		uuids[id] = uuid
+	}
+	for _, id := range numbers {
+		station := m.Tasks[id]
+		delete(m.Tasks, id)
+		uuid, found := uuids[id]
+		if !found {
+			applog.Infof("station %q dropped: task %s of %s no longer exists", station.Name, id, username)
+			continue
+		}
+		if _, exists := m.Tasks[uuid]; !exists {
+			m.Tasks[uuid] = station
+		}
+	}
+	m.Version = music.Version
+	if _, err := music.SaveForUser(s.cfg, username, m); err != nil {
+		applog.Warnf("saving converted stations failed for %s: %v", username, err)
+	}
+	return m, nil
+}
+
+// saveTaskMusic stores the station from the task form.
+func (s *Server) saveTaskMusic(username, uuid string, form url.Values) error {
+	return s.updateMusic(username, func(m *music.Map) bool {
+		old := m.Tasks[uuid]
+		kind := strings.TrimSpace(form.Get("music_type"))
+		station := music.TaskMusic{
+			Type:   "radio",
+			Name:   strings.TrimSpace(form.Get("music_name")),
+			URL:    strings.TrimSpace(form.Get("music_url")),
+			Volume: old.Volume,
+			Muted:  old.Muted,
+		}
+		if station.Volume == 0 {
+			station.Volume = defaultMusicVolume
+		}
+		switch {
+		case station.URL != "" && (kind == "radio" || kind == "" && old.Type == ""):
+			m.Tasks[uuid] = station
+		case kind == "" && old.Type == "radio":
+			delete(m.Tasks, uuid)
+		default:
+			return false
+		}
+		return true
+	})
+}
+
+// musicActions are the task actions that the player follows.
+var musicActions = []string{"start", "stop", "done", "remove"}
+
+// musicTasks returns the UUIDs of the tasks by number if the player may have
+// to follow the action. Call it before the action: afterwards, a completed
+// task has no number anymore.
+func (s *Server) musicTasks(username, action string) map[string]string {
+	if !slices.Contains(musicActions, action) {
+		return nil
+	}
+	if m, err := s.loadMusic(username); err != nil || len(m.Tasks) == 0 {
+		return nil
+	}
+	uuids, err := s.taskUUIDs(username, "show-open")
+	if err != nil {
+		applog.Warnf("the player cannot follow %s for %s: %v", action, username, err)
+	}
+	return uuids
+}
+
 // musicToken returns the flash token that makes the player follow a task
-// action, or "". The layout's JavaScript parses it.
-func (s *Server) musicToken(username, action string, ids ...string) string {
-	if !slices.Contains([]string{"start", "stop", "done", "remove"}, action) {
+// action, or "". The tasks are given by UUID. The layout's JavaScript parses it.
+func (s *Server) musicToken(username, action string, uuids ...string) string {
+	if !slices.Contains(musicActions, action) {
 		return ""
 	}
-	m, _, err := music.LoadForUser(s.cfg, username)
+	m, err := s.loadMusic(username)
 	if err != nil {
 		applog.Warnf("loading music map failed for %s: %v", username, err)
 		return ""
 	}
 	var stations []string
-	for _, id := range ids {
+	for _, id := range uuids {
 		if t, ok := m.Tasks[id]; ok && t.Type == "radio" && t.URL != "" {
 			stations = append(stations, id)
 		}
@@ -142,8 +255,8 @@ func (s *Server) musicToken(username, action string, ids ...string) string {
 	return token + "|muted=0"
 }
 
-func musicStopToken(ids ...string) string {
-	return "__MUSIC_STOP__|id=" + strings.Join(ids, ",")
+func musicStopToken(uuids ...string) string {
+	return "__MUSIC_STOP__|id=" + strings.Join(uuids, ",")
 }
 
 // stationVolume returns the volume of a station. Earlier versions did not store it.
@@ -169,7 +282,7 @@ func (s *Server) handleActiveMusic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	username, _ := auth.UsernameFromRequest(r)
-	m, _, err := music.LoadForUser(s.cfg, username)
+	m, err := s.loadMusic(username)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -184,7 +297,7 @@ func (s *Server) handleActiveMusic(w http.ResponseWriter, r *http.Request) {
 		}
 		tasks, _ := decodeTasksJSONFlexible(res.Stdout)
 		for _, task := range tasks {
-			id := str(firstOf(task, "id", "ID"))
+			id := str(firstOf(task, "uuid", "UUID"))
 			if t, ok := m.Tasks[id]; ok && t.Type == "radio" && t.URL != "" {
 				writeJSON(w, map[string]any{"id": id, "name": t.Name, "url": t.URL})
 				return

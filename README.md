@@ -114,6 +114,7 @@ Once signed in you can open **Tasks → New** to create a task and attach a radi
 
 ### Sync
 - The "Sync" button on the home page (or `POST /sync`) runs `dstask sync`.
+- Radio stations are synced as well. If two computers changed stations, the app merges them; if both changed the same setting, such as the volume, the computer that syncs last wins. This only works for a sync started in the app: `dstask sync` on the command line cannot merge stations.
 - Common Git hints (e.g., missing upstream) are displayed with guidance.
 
 ### Endpoints for setup/sync
@@ -327,7 +328,7 @@ git branch --set-upstream-to=<remote>/<branch> master
 - `POST /tasks/batch` (batch actions for selected IDs)
 - `/music/proxy?url=…` (server-side audio proxy with referer passthrough)
 - `/music/active` (GET station of a running task, 204 if there is none)
-- `/music/tasks/{id}` (GET latest mapping, PUT updates from stream player)
+- `/music/tasks/{id}` (GET latest mapping, PUT updates from stream player; `{id}` is the UUID or the number of a task)
 - `/templates` (GET list, POST create), `/templates/new` (form), `/templates/{id}/edit` (GET form, POST update), `POST /templates/{id}/delete`
 - `/history` (latest changes with undo buttons)
 - `POST /undo` (roll back the last action, or the latest `steps` changes; with `head`, only if that commit is still the latest)

@@ -10,10 +10,19 @@ import (
 	"github.com/elpatron68/dstask-ui/internal/config"
 	"github.com/elpatron68/dstask-ui/internal/dstask"
 	applog "github.com/elpatron68/dstask-ui/internal/log"
+	"github.com/elpatron68/dstask-ui/internal/music"
 	"github.com/elpatron68/dstask-ui/internal/server"
 )
 
 func main() {
+	// Called by Git during a sync, see dstask.Runner.Sync
+	if len(os.Args) == 5 && os.Args[1] == dstask.MergeStationsCommand {
+		if err := music.MergeFiles(os.Args[2], os.Args[3], os.Args[4]); err != nil {
+			stdlog.Fatalf("merging radio stations failed: %v", err)
+		}
+		return
+	}
+
 	listenFlag := flag.String("listen", "", "override listen address (e.g. 127.0.0.1:3000, or :8080 for all networks)")
 	flag.Parse()
 

@@ -10,6 +10,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	applog "github.com/elpatron68/dstask-ui/internal/log"
+	"github.com/elpatron68/dstask-ui/internal/music"
 )
 
 const gitTimeout = 10 * time.Second
@@ -22,14 +25,30 @@ type Change struct {
 	// Undoable is false from the first merge (made by sync) or the initial
 	// commit on: git revert, and so dstask undo, cannot go beyond these.
 	Undoable bool
+
+	stations bool // only contains stations, see stationCommit
 }
 
-// History returns the latest changes, newest first.
+// History returns the latest changes, newest first, without those that only
+// contain stations.
 func (r *Runner) History(username string, limit int) ([]Change, error) {
+	commits, err := r.commits(username, limit)
+	var changes []Change
+	for _, c := range commits {
+		if !c.stations && len(changes) < limit {
+			changes = append(changes, c)
+		}
+	}
+	return changes, err
+}
+
+// commits returns the latest commits, newest first. They contain at least limit
+// changes for the history, unless there are unusually many station commits.
+func (r *Runner) commits(username string, limit int) ([]Change, error) {
 	if _, err := r.git(username, "rev-parse", "-q", "--verify", "HEAD"); err != nil {
 		return nil, nil // no commits yet
 	}
-	out, err := r.git(username, "log", "--first-parent", "-n", strconv.Itoa(limit), "--format=%H%x1f%P%x1f%ct%x1f%s")
+	out, err := r.git(username, "log", "--first-parent", "-n", strconv.Itoa(3*limit+50), "--format=%H%x1f%P%x1f%ct%x1f%s")
 	if err != nil {
 		return nil, err
 	}
@@ -42,21 +61,34 @@ func (r *Runner) History(username string, limit int) ([]Change, error) {
 		}
 		sec, _ := strconv.ParseInt(f[2], 10, 64)
 		undoable = undoable && len(strings.Fields(f[1])) == 1
-		changes = append(changes, Change{Hash: f[0], Time: time.Unix(sec, 0), Summary: strings.TrimSpace(f[3]), Undoable: undoable})
+		changes = append(changes, Change{Hash: f[0], Time: time.Unix(sec, 0), Summary: strings.TrimSpace(f[3]), Undoable: undoable,
+			stations: strings.Contains(f[3], stationCommit)})
 	}
 	return changes, nil
 }
 
 // Undo reverts the latest steps changes with dstask undo. head is the newest
 // change the user has seen; if it is set and there are newer ones, nothing is
-// undone. A partly completed undo is rolled back.
+// undone. A partly completed undo is rolled back. Stations are not changed.
 func (r *Runner) Undo(username string, steps int, head string) error {
 	if steps < 1 {
 		return errors.New("invalid number of changes")
 	}
-	changes, err := r.History(username, steps)
+	all, err := r.commits(username, steps)
 	if err != nil {
 		return err
+	}
+	// dstask undo counts commits, including those that only contain stations
+	var changes []Change
+	count := 0
+	for _, c := range all {
+		if len(changes) == steps {
+			break
+		}
+		count++
+		if !c.stations {
+			changes = append(changes, c)
+		}
 	}
 	if len(changes) == 0 {
 		return errors.New("there is nothing to undo")
@@ -74,7 +106,27 @@ func (r *Runner) Undo(username string, steps int, head string) error {
 	if revertInProgress(repo) {
 		return errors.New("an unfinished git revert exists in the task repository, please resolve it first")
 	}
-	res := r.Run(username, time.Minute, "undo", strconv.Itoa(steps))
+	// Task commits may contain stations, too. Git refuses to revert them if there
+	// are newer, unrecorded stations.
+	stationFile := filepath.Join(repo, music.FileName)
+	stations, stationsErr := os.ReadFile(stationFile)
+	newest := all[0].Hash
+	if err := r.commitStations(username); err != nil {
+		return err
+	}
+	if head, err := r.git(username, "rev-parse", "HEAD"); err != nil {
+		return err
+	} else if strings.TrimSpace(head) != newest {
+		count++
+	}
+	if stationsErr == nil {
+		defer func() {
+			if err := os.WriteFile(stationFile, stations, 0o644); err != nil {
+				applog.Warnf("restoring the stations of %s after undo failed: %v", username, err)
+			}
+		}()
+	}
+	res := r.Run(username, time.Minute, "undo", strconv.Itoa(count))
 	if res.Err == nil && res.ExitCode == 0 && !res.TimedOut {
 		return nil
 	}

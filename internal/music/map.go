@@ -19,14 +19,18 @@ type TaskMusic struct {
     Shuffle bool    `yaml:"shuffle,omitempty"`
 }
 
+// Version 2 stores stations by task UUID. Version 1 used the task numbers,
+// which dstask reuses and assigns separately on each computer.
+const Version = 2
+
 type Map struct {
     Version       int                  `yaml:"version"`
     DefaultVolume float64              `yaml:"defaultVolume,omitempty"`
-    Tasks         map[string]TaskMusic `yaml:"tasks"`
+    Tasks         map[string]TaskMusic `yaml:"tasks"` // by task UUID
 }
 
 func DefaultMap() *Map {
-    return &Map{Version: 1, DefaultVolume: 0.8, Tasks: map[string]TaskMusic{}}
+    return &Map{Version: Version, DefaultVolume: 0.8, Tasks: map[string]TaskMusic{}}
 }
 
 // LoadForUser loads ~/.dstask/music-map.yaml for the given username.
@@ -44,7 +48,7 @@ func LoadForUser(cfg *config.Config, username string) (*Map, string, error) {
     if filepath.Base(base) != ".dstask" {
         base = filepath.Join(home, ".dstask")
     }
-    path := filepath.Join(base, "music-map.yaml")
+    path := filepath.Join(base, FileName)
     data, err := os.ReadFile(path)
     if err != nil {
         if errors.Is(err, os.ErrNotExist) {
@@ -84,7 +88,7 @@ func SaveForUser(cfg *config.Config, username string, m *Map) (string, error) {
     if err := os.MkdirAll(base, 0755); err != nil {
         return "", err
     }
-    path := filepath.Join(base, "music-map.yaml")
+    path := filepath.Join(base, FileName)
     out, err := yaml.Marshal(m)
     if err != nil {
         return path, err
