@@ -177,8 +177,6 @@ func activeFromPath(path string) string {
 		return "context"
 	case strings.HasPrefix(path, "/tasks/new"):
 		return "new"
-	case strings.HasPrefix(path, "/tasks/action"):
-		return "action"
 	case strings.HasPrefix(path, "/version"):
 		return "version"
 	case strings.HasPrefix(path, "/sync"):

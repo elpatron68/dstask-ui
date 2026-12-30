@@ -54,55 +54,77 @@ func NewServerWithConfig(userStore auth.UserStore, cfg *config.Config) *Server {
 		"summaryHTML":    summaryHTML,
 		"projectOp":      projectOperator,
 		"listURL":        listURL,
+		"navMore":        navMore,
 	})
+	template.Must(baseTpl.New("musicFields").Parse(musicFieldsTemplate))
 	s.layoutTpl = template.Must(baseTpl.Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>dstask</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
-body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Helvetica,Arial,sans-serif;margin:16px;padding-bottom:80px}
-nav a{padding:6px 10px; text-decoration:none; color:#0366d6; border-radius:4px}
-nav a.active{background:#0366d6;color:#fff}
+:root{color-scheme:light dark;--bg:#fff;--fg:#1f2328;--muted:#6a737d;--border:#d0d7de;--subtle:#f6f8fa;--stripe:#f9fbfd;--link:#0366d6;--accent:#0366d6;--green:#dcfce7;--greenfg:#166534;--greenline:#86efac;--red:#fee2e2;--redfg:#991b1b;--redline:#fca5a5;--yellow:#fef3c7;--yellowfg:#92400e;--yellowline:#fcd34d;--indigo:#e0e7ff;--indigofg:#3730a3;--grey:#e5e7eb;--greyfg:#374151;--orange:#ffedd5;--orangefg:#9a3412;--blue:#dbeafe;--bluefg:#1e3a8a;--shadow:rgba(140,149,159,0.2)}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9198a1;--border:#3d444d;--subtle:#1c2128;--stripe:#13181f;--link:#58a6ff;--accent:#1f6feb;--green:#12351f;--greenfg:#7ee2a0;--greenline:#2a6b41;--red:#4a1618;--redfg:#ffb4b0;--redline:#8b3434;--yellow:#3d2e08;--yellowfg:#f5cf6b;--yellowline:#7a5c12;--indigo:#262a55;--indigofg:#bcc4ff;--grey:#30363d;--greyfg:#c9d1d9;--orange:#46260f;--orangefg:#ffbd8a;--blue:#152f55;--bluefg:#a5ccff;--shadow:rgba(0,0,0,0.5)}}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Helvetica,Arial,sans-serif;margin:16px;padding-bottom:80px}
+nav a{padding:6px 10px; text-decoration:none; color:var(--link); border-radius:4px}
+nav a.active{background:var(--accent);color:#fff}
 nav{display:flex;flex-wrap:wrap;align-items:center;gap:4px 5px;margin-bottom:12px}
-.cmdlog{margin-top:16px;border-top:1px solid #eee;padding-top:8px}
+.cmdlog{margin-top:16px;border-top:1px solid var(--border);padding-top:8px}
 .cmdlog .hdr{display:flex;justify-content:space-between;align-items:center}
-.cmdlog pre{background:#fff;border:1px solid #d0d7de;padding:8px;max-height:160px;overflow:auto}
-.cmdlog .ts{color:#6a737d}
-.cmdlog .cmd{color:#24292e;font-weight:600}
-.cmdlog .ctx{color:#111827;font-weight:600}
+.cmdlog pre{background:var(--bg);border:1px solid var(--border);padding:8px;max-height:160px;overflow:auto}
+.cmdlog .ts{color:var(--muted)}
+.cmdlog .cmd{color:var(--fg);font-weight:600}
+.cmdlog .ctx{color:var(--fg);font-weight:600}
 table{border-collapse:collapse;width:100%}
-thead th{position:sticky;top:0;background:#f6f8fa;border-bottom:1px solid #d0d7de}
-tbody tr:nth-child(even){background:#f9fbfd}
+table[border],table[border] th,table[border] td{border:1px solid var(--border)}
+form > div{margin:8px 0}
+thead th{position:sticky;top:0;background:var(--subtle);border-bottom:1px solid var(--border)}
+tbody tr:nth-child(even){background:var(--stripe)}
 .table-mono, .table-mono th, .table-mono td, table, th, td {font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace}
 table, th, td, table pre {font-size:13px}
 .badge{display:inline-block;padding:2px 6px;border-radius:12px;font-size:inherit;line-height:1}
-.badge.status.active{background:#dcfce7;color:#166534}
-.badge.status.pending{background:#e0e7ff;color:#3730a3}
-.badge.status.paused{background:#fef3c7;color:#92400e}
-.badge.status.resolved{background:#e5e7eb;color:#374151}
-.badge.prio{background:#eef2ff;color:#1f2937}
-.badge.prio.P0{background:#fee2e2;color:#991b1b}
-.badge.prio.P1{background:#ffedd5;color:#9a3412}
-.badge.prio.P2{background:#dbeafe;color:#1e3a8a}
-.badge.prio.P3{background:#e5e7eb;color:#374151}
-.pill{display:inline-block;padding:2px 6px;border-radius:999px;background:#e5e7eb;color:#374151;margin-right:6px;font-size:inherit}
-.due.overdue{color:#991b1b;font-weight:600}
+.badge.status.active{background:var(--green);color:var(--greenfg)}
+.badge.status.pending{background:var(--indigo);color:var(--indigofg)}
+.badge.status.paused{background:var(--yellow);color:var(--yellowfg)}
+.badge.status.resolved{background:var(--grey);color:var(--greyfg)}
+.badge.prio{background:var(--indigo);color:var(--indigofg)}
+.badge.prio.P0{background:var(--red);color:var(--redfg)}
+.badge.prio.P1{background:var(--orange);color:var(--orangefg)}
+.badge.prio.P2{background:var(--blue);color:var(--bluefg)}
+.badge.prio.P3{background:var(--grey);color:var(--greyfg)}
+.pill{display:inline-block;padding:2px 6px;border-radius:999px;background:var(--grey);color:var(--greyfg);margin-right:6px;font-size:inherit}
+.due.overdue{color:var(--redfg);font-weight:600}
 a.pill,a.filter,a.task{color:inherit;text-decoration:none}
-a.pill{color:#374151}
+a.pill{color:var(--greyfg)}
 a.pill:hover,a.filter:hover,a.task:hover{text-decoration:underline}
-.flash{margin:10px 0;padding:8px 12px;border:1px solid #d0d7de;border-left-width:4px;border-radius:4px;background:#f6f8fa;white-space:pre-wrap}
-.flash.success{background:#dcfce7;border-color:#86efac;color:#166534}
-.flash.error{background:#fee2e2;border-color:#fca5a5;color:#991b1b}
-.flash.warning{background:#fef3c7;border-color:#fcd34d;color:#92400e}
-.context{margin-bottom:8px;padding:6px 12px;background:#e0e7ff;border-radius:4px;color:#3730a3}
+.flash{margin:10px 0;padding:8px 12px;border:1px solid var(--border);border-left-width:4px;border-radius:4px;background:var(--subtle);white-space:pre-wrap}
+.flash.success{background:var(--green);border-color:var(--greenline);color:var(--greenfg)}
+.flash.error{background:var(--red);border-color:var(--redline);color:var(--redfg)}
+.flash.warning{background:var(--yellow);border-color:var(--yellowline);color:var(--yellowfg)}
+.context{margin-bottom:8px;padding:6px 12px;background:var(--indigo);border-radius:4px;color:var(--indigofg)}
 .context form{display:inline;margin-left:8px}
 .actions{display:flex;gap:4px;align-items:center;white-space:nowrap}
 .actions form{margin:0}
+nav a.new{border:1px solid var(--link)}
+nav .undo{background:#f59e0b;color:#fff;border:none;padding:6px 10px;border-radius:4px;cursor:pointer;font:inherit}
+nav .menu summary{padding:6px 10px;border:none;background:none;color:var(--link);border-radius:4px}
+nav .menu summary.active{background:var(--accent);color:#fff}
+nav .menu .items{right:auto;left:0}
+nav .menu .items a.active{background:var(--accent);color:#fff}
+fieldset,details.music{margin-top:12px}
+details.music summary{cursor:pointer}
+details.music > div{margin:6px 0 0 16px}
+.results{max-height:160px;overflow:auto;margin:6px 0 0 16px;padding:6px 6px 6px 24px;border:1px solid var(--border)}
+.results:empty{display:none}
+.results li{cursor:pointer}
+#music-player{position:fixed;right:16px;bottom:16px;z-index:9000;display:flex;gap:6px;align-items:center;max-width:calc(100vw - 32px);box-sizing:border-box;padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:6px;box-shadow:0 8px 24px var(--shadow)}
+#music-player[hidden]{display:none}
+#mp-vol{width:100px}
+#mp-label{font-size:12px;color:var(--muted);max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .menu{position:relative}
 .play-station{padding:0 2px;border:none;background:none;font:inherit;cursor:pointer}
-.menu summary{cursor:pointer;list-style:none;padding:1px 8px;border:1px solid #767676;border-radius:3px;background:#efefef;color:#000}
+.menu summary{cursor:pointer;list-style:none;padding:1px 8px;border:1px solid var(--border);border-radius:3px;background:var(--subtle);color:var(--fg)}
 .menu summary::-webkit-details-marker{display:none}
-.menu .items{position:absolute;right:0;top:calc(100% + 2px);z-index:10000;display:flex;flex-direction:column;min-width:130px;padding:4px;background:#fff;border:1px solid #d0d7de;border-radius:6px;box-shadow:0 8px 24px rgba(140,149,159,0.2)}
-.menu .items button,.menu .items a{display:block;box-sizing:border-box;width:100%;padding:6px 8px;border:none;background:none;color:#24292e;font:inherit;text-align:left;text-decoration:none;cursor:pointer}
-.menu .items button:hover,.menu .items a:hover{background:#f6f8fa}
-.menu .items .danger{color:#991b1b}
+.menu .items{position:absolute;right:0;top:calc(100% + 2px);z-index:10000;display:flex;flex-direction:column;min-width:130px;padding:4px;background:var(--bg);border:1px solid var(--border);border-radius:6px;box-shadow:0 8px 24px var(--shadow)}
+.menu .items button,.menu .items a{display:block;box-sizing:border-box;width:100%;padding:6px 8px;border:none;background:none;color:var(--fg);font:inherit;text-align:left;text-decoration:none;cursor:pointer}
+.menu .items button:hover,.menu .items a:hover{background:var(--subtle)}
+.menu .items .danger{color:var(--redfg)}
 th.act{width:150px}
 @media (max-width:760px){
   .wide{display:none}
@@ -110,26 +132,26 @@ th.act{width:150px}
   .actions{flex-direction:column;align-items:stretch;text-align:center}
   input[name="q"]{width:100% !important;box-sizing:border-box;margin-bottom:6px}
 }
-.notes-content{padding:12px;background:#f9fafb;border-left:3px solid #0366d6;font-size:14px;line-height:1.6}
+.notes-content{padding:12px;background:var(--subtle);border-left:3px solid var(--accent);font-size:14px;line-height:1.6}
 .notes-content h1,.notes-content h2,.notes-content h3,.notes-content h4,.notes-content h5,.notes-content h6{margin-top:12px;margin-bottom:8px;font-weight:600}
 .notes-content h1{font-size:1.5em}
 .notes-content h2{font-size:1.3em}
 .notes-content h3{font-size:1.1em}
 .notes-content p{margin:8px 0}
-.notes-content pre{background:#fff;border:1px solid #d0d7de;padding:8px;overflow-x:auto;border-radius:3px}
-.notes-content code{background:#f6f8fa;padding:2px 4px;border-radius:3px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace;font-size:0.9em}
+.notes-content pre{background:var(--bg);border:1px solid var(--border);padding:8px;overflow-x:auto;border-radius:3px}
+.notes-content code{background:var(--subtle);padding:2px 4px;border-radius:3px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace;font-size:0.9em}
 .notes-content pre code{background:transparent;padding:0}
 .notes-content ul,.notes-content ol{margin-left:20px;margin-top:8px;margin-bottom:8px}
 .notes-content li{margin:4px 0}
-.notes-content blockquote{border-left:3px solid #d0d7de;padding-left:12px;margin:8px 0;color:#6a737d}
-.notes-content a{color:#0366d6;text-decoration:none}
+.notes-content blockquote{border-left:3px solid var(--border);padding-left:12px;margin:8px 0;color:var(--muted)}
+.notes-content a{color:var(--link);text-decoration:none}
 .notes-content a:hover{text-decoration:underline}
 .notes-content table{border-collapse:collapse;width:100%;margin:8px 0}
-.notes-content table th,.notes-content table td{border:1px solid #d0d7de;padding:6px}
-.notes-content table th{background:#f6f8fa;font-weight:600}
+.notes-content table th,.notes-content table td{border:1px solid var(--border);padding:6px}
+.notes-content table th{background:var(--subtle);font-weight:600}
 .hovercard{display:inline-block;position:relative}
 .hovercard .label{cursor:help;padding:0 2px}
-.hovercard .card{display:none;position:absolute;top:1.2em;left:0;z-index:9999;background:#fff;border:1px solid #d0d7de;box-shadow:0 8px 24px rgba(140,149,159,0.2);border-radius:6px;max-width:min(90vw,520px);max-height:50vh;overflow:auto;padding:8px}
+.hovercard .card{display:none;position:absolute;top:1.2em;left:0;z-index:9999;background:var(--bg);border:1px solid var(--border);box-shadow:0 8px 24px var(--shadow);border-radius:6px;max-width:min(90vw,520px);max-height:50vh;overflow:auto;padding:8px}
 .hovercard:hover .card{display:block}
 </style>
 </head><body>
@@ -139,28 +161,36 @@ th.act{width:150px}
   <a href="/open?html=1" class="{{if eq .Active "open"}}active{{end}}">Open</a>
   <a href="/active?html=1" class="{{if eq .Active "active"}}active{{end}}">Active</a>
   <a href="/paused?html=1" class="{{if eq .Active "paused"}}active{{end}}">Paused</a>
-  <a href="/unorganised?html=1" class="{{if eq .Active "unorganised"}}active{{end}}" title="Tasks without tags and project, in any context">Unorganised</a>
   <a href="/resolved?html=1" class="{{if eq .Active "resolved"}}active{{end}}">Resolved</a>
   <a href="/tags" class="{{if eq .Active "tags"}}active{{end}}">Tags</a>
   <a href="/projects" class="{{if eq .Active "projects"}}active{{end}}">Projects</a>
-  <a href="/templates" class="{{if eq .Active "templates"}}active{{end}}">Templates</a>
-  <a href="/context" class="{{if eq .Active "context"}}active{{end}}">Context</a>
-  <a href="/tasks/new" class="{{if eq .Active "new"}}active{{end}}">New task</a>
-  <a href="/tasks/action" class="{{if eq .Active "action"}}active{{end}}">Actions</a>
-  <a href="/version" class="{{if eq .Active "version"}}active{{end}}">Version</a>
-  <a href="/history" class="{{if eq .Active "history"}}active{{end}}">History</a>
+  <details class="menu"><summary{{with navMore .Active}} class="active">{{.}}{{else}}>More{{end}} ▾</summary><div class="items">
+    <a href="/unorganised?html=1" class="{{if eq .Active "unorganised"}}active{{end}}" title="Tasks without tags and project, in any context">Unorganised</a>
+    <a href="/templates" class="{{if eq .Active "templates"}}active{{end}}">Templates</a>
+    <a href="/context" class="{{if eq .Active "context"}}active{{end}}">Context</a>
+    <a href="/history" class="{{if eq .Active "history"}}active{{end}}">History</a>
+    <a href="/version" class="{{if eq .Active "version"}}active{{end}}">Version</a>
+  </div></details>
+  <a href="/tasks/new" class="new {{if eq .Active "new"}}active{{end}}">+ New task</a>
   <form method="post" action="/undo" style="margin:0;">
-    <button type="submit" style="background:#f59e0b;color:#fff;border:none;padding:6px 10px;border-radius:4px;cursor:pointer;font:inherit;">Undo</button>
+    <button type="submit" class="undo" title="Undo the last change">Undo</button>
   </form>
 </nav>
-<div id="music-player" style="position:fixed;right:16px;bottom:16px;background:#fff;border:1px solid #d0d7de;border-radius:6px;padding:8px;box-shadow:0 8px 24px rgba(140,149,159,0.2);">
-  <strong>Music</strong>
-  <div style="margin-top:4px;display:flex;gap:6px;align-items:center;">
-    <button id="mp-play" title="Play/Pause">▶️/⏸</button>
-    <button id="mp-mute" title="Mute">🔇</button>
-    <input id="mp-vol" type="range" min="0" max="1" step="0.01" value="0.8"/>
-    <span id="mp-label" style="font-size:12px;color:#6a737d;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">—</span>
-  </div>
+<script>
+// Keep at most one menu open, and close it with a click elsewhere or Escape
+(function(){
+  function closeMenus(except){
+    document.querySelectorAll('details.menu[open]').forEach(function(d){ if (d !== except) { d.open = false; } });
+  }
+  document.addEventListener('click', function(e){ closeMenus(e.target.closest('details.menu')); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') { closeMenus(null); } });
+})();
+</script>
+<div id="music-player" hidden>
+  <button type="button" id="mp-play" title="Play/Pause">▶️</button>
+  <button type="button" id="mp-mute" title="Mute">🔊</button>
+  <input id="mp-vol" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume"/>
+  <span id="mp-label"></span>
 </div>
 <script>
 (function(){
@@ -171,7 +201,14 @@ th.act{width:150px}
   const elPlay  = document.getElementById('mp-play');
   const elMute  = document.getElementById('mp-mute');
   const elVol   = document.getElementById('mp-vol');
+  const elPlayer = document.getElementById('music-player');
   const elLabel = document.getElementById('mp-label');
+  // The player is only visible if there is something to play
+  function setLabel(text){
+    elLabel.textContent = text;
+    elLabel.title = text;
+    elPlayer.hidden = !text;
+  }
   let persistCurrent = function(){ /* noop until stream active */ };
 
   function clampVolume(v){
@@ -250,7 +287,7 @@ th.act{width:150px}
   function startPlaying(){
     audio.play().catch(err=>{
       log('play() failed', err);
-      if (elLabel && current && err.name === 'NotAllowedError') elLabel.textContent = (current.name||current.url) + ' (click ▶️ to play)';
+      if (current && err.name === 'NotAllowedError') setLabel((current.name||current.url) + ' (click ▶️ to play)');
     });
   }
 
@@ -258,7 +295,7 @@ th.act{width:150px}
     opts = opts || {};
     const orig = url;
     current = {type:'radio', name, url, id: opts.id||'', volume: opts.vol, muted: opts.muted};
-    if (elLabel) elLabel.textContent = name || url;
+    setLabel(name || url);
     // Immer über Proxy (mit Referer & Cache-Buster), da Quelle sonst 401/CORS liefern kann
     try {
       // best-guess Referer je nach Stream-Host
@@ -359,7 +396,6 @@ th.act{width:150px}
   elPlay && elPlay.addEventListener('click', ()=>{
     const next = current ? null : (remembered() || offered);
     if (next) { log('resume click'); setSrcAndPlay(next.name, next.url, { id: next.id }); }
-    else if (!current) { if (elLabel) elLabel.textContent = 'No running task has a station'; }
     else if (audio.paused) { log('play click'); audio.play().catch(e=>log('play rejected', e)); }
     else { log('pause click'); audio.pause(); remember(false); }
   });
@@ -375,12 +411,12 @@ th.act{width:150px}
   elVol && elVol.addEventListener('change', onVolumeInput);
 
   // Media events
-  audio.addEventListener('play',    ()=>log('event: play'));
-  audio.addEventListener('pause',   ()=>log('event: pause'));
+  audio.addEventListener('play',    ()=>{ log('event: play'); elPlay.textContent = '⏸️'; });
+  audio.addEventListener('pause',   ()=>{ log('event: pause'); elPlay.textContent = '▶️'; });
   audio.addEventListener('canplay', ()=>{ log('event: canplay'); if (audio.paused) { audio.play().catch(()=>{}); } });
   audio.addEventListener('playing', ()=>{
     log('event: playing');
-    if (elLabel && current) elLabel.textContent = current.name || current.url;
+    if (current) setLabel(current.name || current.url);
     remember(true);
   });
   audio.addEventListener('waiting', ()=>{ log('event: waiting'); /* try nudging play */ if (audio.src) { audio.play().catch(()=>{}); } });
@@ -395,8 +431,9 @@ th.act{width:150px}
       startPlaying();
       return;
     }
-    if (elLabel && current) elLabel.textContent = (current.name||current.url) + ' (not available)'; });
+    if (current) setLabel((current.name||current.url) + ' (not available)'); });
   audio.addEventListener('volumechange', ()=>{
+    elMute.textContent = audio.muted ? '🔇' : '🔊';
     if (!current) return;
     try { localStorage.setItem(volumeStorageKey(current.id), String(audio.volume)); } catch(_){ }
     try { localStorage.setItem(mutedStorageKey(current.id), audio.muted ? '1' : '0'); } catch(_){ }
@@ -411,7 +448,7 @@ th.act{width:150px}
       log('stop');
       audio.pause(); audio.removeAttribute('src'); audio.load();
       current = null; persistCurrent = function(){};
-      if (elLabel) elLabel.textContent = '—';
+      setLabel('');
       try { sessionStorage.removeItem(tabKey); } catch(_){ }
     },
     setVolume: (v)=>{ applyVolume(parseFloat(v), 'api'); log('set volume', v); }
@@ -425,14 +462,14 @@ th.act{width:150px}
   const last = remembered();
   if (last && last.url) {
     if (last.playing) { setSrcAndPlay(last.name, last.url, { id: last.id }); }
-    else if (elLabel) { elLabel.textContent = (last.name||last.url) + ' (paused)'; }
+    else { setLabel((last.name||last.url) + ' (paused)'); }
   } else {
     fetch('/music/active', { credentials: 'same-origin' })
       .then(res=>res.status === 200 ? res.json() : null)
       .then(station=>{
         if (!station || current) return;
         offered = station;
-        if (elLabel) elLabel.textContent = (station.name||station.url) + ' (click ▶️ to play)';
+        setLabel((station.name||station.url) + ' (click ▶️ to play)');
       })
       .catch(err=>log('active station failed', err));
   }
@@ -933,7 +970,7 @@ func (s *Server) routes() {
     <div style="margin:8px 0;">Remote: <code>{{.RemoteURL}}</code></div>
     <form method="post" action="/sync" style="margin-top:8px"><button type="submit">Sync</button></form>
   {{else}}
-    <div style="margin:8px 0;background:#fff3cd;border:1px solid #ffeeba;padding:8px;">No Git remote configured. Sync requires a remote repository.</div>
+    <div style="margin:8px 0;background:var(--yellow);border:1px solid var(--yellowline);padding:8px;">No Git remote configured. Sync requires a remote repository.</div>
     <form method="post" action="/sync" style="margin-top:8px"><button type="submit">Sync…</button></form>
     <form method="post" action="/sync/set-remote" style="display:inline;margin-left:8px;">
       <input name="url" placeholder="https://... or git@..." style="width:50%" required />
@@ -942,7 +979,7 @@ func (s *Server) routes() {
     </form>
   {{end}}
 {{else}}
-  <div style="margin:8px 0;background:#fff3cd;border:1px solid #ffeeba;padding:8px;">No Git repository in the .dstask directory. You can clone a remote here.<br/><small>Local directory: <code>{{.RepoDir}}</code></small></div>
+  <div style="margin:8px 0;background:var(--yellow);border:1px solid var(--yellowline);padding:8px;">No Git repository in the .dstask directory. You can clone a remote here.<br/><small>Local directory: <code>{{.RepoDir}}</code></small></div>
   <form method="post" action="/sync/clone-remote">
     <input name="url" placeholder="https://... or git@..." style="width:50%" required />
     <button type="submit">Clone remote</button>
@@ -1259,7 +1296,7 @@ func (s *Server) routes() {
   </div>
   <div>
     <label>Tags:</label>
-    <div style="max-height:140px;overflow:auto;border:1px solid #ddd;padding:6px;">
+    <div style="max-height:140px;overflow:auto;border:1px solid var(--border);padding:6px;">
       {{range .Tags}}<label style="display:inline-block;margin-right:8px;">
         <input type="checkbox" name="tagsExisting" value="{{.}}"/> {{.}}
       </label>{{end}}
@@ -1366,7 +1403,7 @@ func (s *Server) routes() {
   </div>
   <div>
     <label>Tags:</label>
-    <div style="max-height:140px;overflow:auto;border:1px solid #ddd;padding:6px;">
+    <div style="max-height:140px;overflow:auto;border:1px solid var(--border);padding:6px;">
       {{range .Tags}}
         <label style="display:inline-block;margin-right:8px;">
           <input type="checkbox" name="tagsExisting" value="{{.}}" {{if index $.ExistingTags .}}checked{{end}}/> {{.}}
@@ -1579,7 +1616,7 @@ func (s *Server) routes() {
   </div>
   <div>
     <label>Tags:</label>
-    <div style="max-height:140px;overflow:auto;border:1px solid #ddd;padding:6px;">
+    <div style="max-height:140px;overflow:auto;border:1px solid var(--border);padding:6px;">
       {{range .Tags}}<label style="display:inline-block;margin-right:8px;">
         <input type="checkbox" name="tagsExisting" value="{{.}}"/> {{.}}
       </label>{{end}}
@@ -1595,57 +1632,28 @@ func (s *Server) routes() {
     <input name="due" placeholder="e.g. friday / 2025-12-31" />
   </div>
   <div>
+    <label>Priority:</label>
+    <select name="priority">
+      <option value="">(default)</option>
+      <option value="P0">P0 (Critical)</option>
+      <option value="P1">P1 (High)</option>
+      <option value="P2">P2 (Normal)</option>
+      <option value="P3">P3 (Low)</option>
+    </select>
+  </div>
+  <div>
+    <label>Notes (markdown supported):
+      <textarea name="notes" rows="5" style="width:100%;box-sizing:border-box;font-family:monospace;"></textarea>
+    </label>
+  </div>
+  <div>
     <label>Template:</label>
     <select name="template">
       <option value="">(none)</option>
       {{range .Templates}}<option value="{{index . "id"}}" {{if eq $.SelectedTemplate (index . "id")}}selected{{end}}>#{{index . "id"}}: {{index . "summary"}}</option>{{end}}
     </select>
   </div>
-  <fieldset style="margin-top:12px;">
-    <legend>Music (radio station)</legend>
-    <div>
-      <label>Type:
-        <select name="music_type">
-          <option value="">(none)</option>
-          <option value="radio">radio</option>
-        </select>
-      </label>
-    </div>
-    <div style="margin-top:6px;"><label>Name: <input name="music_name" placeholder="Station label"><button type="button" id="new_music_name_search" style="margin-left:6px;">Search</button></label></div>
-    <div style="margin-top:6px;"><label>Stream URL: <input name="music_url" style="width:60%" placeholder="https://…"></label></div>
-    <ul id="new_music_search_results" style="max-height:160px; overflow:auto; border:1px solid #ddd; padding:6px; margin-top:6px;"></ul>
-  </fieldset>
-  <script>
-  (function(){
-    var typeSel = document.querySelector('select[name="music_type"]');
-    var nameInp = document.querySelector('input[name="music_name"]');
-    var urlInp  = document.querySelector('input[name="music_url"]');
-    var btn     = document.getElementById('new_music_name_search');
-    var ul      = document.getElementById('new_music_search_results');
-    if(!btn || !nameInp) return;
-    btn.addEventListener('click', function(){
-      if(typeSel && typeSel.value !== 'radio') return;
-      var q = (nameInp.value||'').trim(); if(!q) return;
-      ul.textContent = 'Searching…';
-      fetch('/music/search?q='+encodeURIComponent(q))
-        .then(function(r){ return r.json(); })
-        .then(function(arr){
-          ul.innerHTML = '';
-          (arr||[]).forEach(function(st){
-            var li = document.createElement('li');
-            li.style.cursor='pointer';
-            var nm = st.name || '(no name)';
-            var u  = st.url_resolved || st.url || '';
-            li.textContent = nm + ' — ' + u;
-            li.onclick = function(){ nameInp.value = nm; if(u) urlInp.value = u; };
-            ul.appendChild(li);
-          });
-          if(!ul.childElementCount){ ul.textContent = 'No results'; }
-        })
-        .catch(function(){ ul.textContent = 'Search failed'; });
-    });
-  })();
-  </script>
+  {{template "musicFields" .}}
   <div style="margin-top:8px;"><button type="submit">Create</button></div>
  </form>
         `)
@@ -1653,6 +1661,7 @@ func (s *Server) routes() {
 		show, entries, moreURL, canMore, ret := s.footerData(r, uname)
 		_ = t.Execute(w, map[string]any{
 			"Active": activeFromPath(r.URL.Path), "Projects": projects, "Tags": tags, "Templates": templates, "SelectedTemplate": selectedTemplate,
+			"MusicType": "", "MusicName": "", "MusicURL": "",
 			"ShowCmdLog": show, "CmdEntries": entries, "MoreURL": moreURL, "CanShowMore": canMore, "ReturnURL": ret,
 		})
 	})
@@ -1724,6 +1733,15 @@ func (s *Server) routes() {
 		// Template support
 		if templateID := strings.TrimSpace(r.FormValue("template")); templateID != "" {
 			args = append(args, "template:"+templateID)
+		}
+		switch p := r.FormValue("priority"); p {
+		case "P0", "P1", "P2", "P3":
+			args = append(args, p)
+		}
+		// dstask reads everything after "/" as note. As in taskActionArgs, the
+		// leading space keeps notes such as "2" or "+tag" from being interpreted.
+		if notes := strings.TrimSpace(strings.ReplaceAll(r.FormValue("notes"), "\r\n", "\n")); notes != "" {
+			args = append(args, "/", " "+notes)
 		}
 		username, _ := auth.UsernameFromRequest(r)
 		res := s.runner.Run(username, 10_000_000_000, args...) // 10s
@@ -1916,7 +1934,7 @@ func (s *Server) routes() {
   </div>
   <div>
     <label>Tags:</label>
-    <div style="max-height:140px;overflow:auto;border:1px solid #ddd;padding:6px;">
+    <div style="max-height:140px;overflow:auto;border:1px solid var(--border);padding:6px;">
       {{range .Tags}}
         <label style="display:inline-block;margin-right:8px;">
           <input type="checkbox" name="tagsExisting" value="{{.}}" {{if index $.ExistingTags .}}checked{{end}}/> {{.}}
@@ -1935,7 +1953,7 @@ func (s *Server) routes() {
   </div>
   <div>
     <label>Notes (markdown supported):
-      <textarea name="notes" rows="10" style="width:100%;font-family:monospace;">{{.Notes}}</textarea>
+      <textarea name="notes" rows="10" style="width:100%;box-sizing:border-box;font-family:monospace;">{{.Notes}}</textarea>
     </label>
     {{if .Notes}}
     <div style="margin-top:8px;">
@@ -1944,51 +1962,7 @@ func (s *Server) routes() {
     </div>
     {{end}}
   </div>
-  <fieldset style="margin-top:12px;">
-    <legend>Music (radio station or local folder)</legend>
-    <div>
-      <label>Type:
-        <select name="music_type">
-          <option value="">(none)</option>
-          <option value="radio" {{if eq .MusicType "radio"}}selected{{end}}>radio</option>
-        </select>
-      </label>
-    </div>
-    <div style="margin-top:6px;"><label>Name: <input name="music_name" value="{{.MusicName}}" placeholder="Station or folder label"><button type="button" id="music_name_search" style="margin-left:6px;">Search</button></label></div>
-    <div style="margin-top:6px;"><label>Stream URL: <input name="music_url" value="{{.MusicURL}}" style="width:60%" placeholder="https://… (for type=radio)"></label></div>
-    <ul id="music_search_results" style="max-height:160px; overflow:auto; border:1px solid #ddd; padding:6px; margin-top:6px;"></ul>
-  </fieldset>
-  <script>
-  (function(){
-    var typeSel = document.querySelector('select[name="music_type"]');
-    var nameInp = document.querySelector('input[name="music_name"]');
-    var urlInp  = document.querySelector('input[name="music_url"]');
-    var btn     = document.getElementById('music_name_search');
-    var ul      = document.getElementById('music_search_results');
-    if(!btn || !nameInp) return;
-    btn.addEventListener('click', function(){
-      if(typeSel && typeSel.value !== 'radio') return;
-      var q = (nameInp.value||'').trim(); if(!q) return;
-      ul.textContent = 'Searching…';
-      fetch('/music/search?q='+encodeURIComponent(q))
-        .then(function(r){ return r.json(); })
-        .then(function(arr){
-          ul.innerHTML = '';
-          (arr||[]).forEach(function(st){
-            var li = document.createElement('li');
-            li.style.cursor='pointer';
-            var nm = st.name || '(no name)';
-            var u  = st.url_resolved || st.url || '';
-            li.textContent = nm + ' — ' + u;
-            li.onclick = function(){ nameInp.value = nm; if(u) urlInp.value = u; };
-            ul.appendChild(li);
-          });
-          if(!ul.childElementCount){ ul.textContent = 'No results'; }
-        })
-        .catch(function(){ ul.textContent = 'Search failed'; });
-    });
-  })();
-  </script>
+  {{template "musicFields" .}}
   <div style="margin-top:8px;">
     <button type="submit" title="Save changes to task">Update task</button>
     <button type="button" onclick="window.location.href='{{.Referer}}'; return false;" style="margin-left:8px;" title="Cancel editing and return to previous page">cancel</button>
@@ -2091,42 +2065,10 @@ func (s *Server) routes() {
 	})
 
 	// Einfache Aktionsseite (UI-Politur): ID + Aktion auswählen
-	s.mux.HandleFunc("/tasks/action", func(w http.ResponseWriter, r *http.Request) {
-		switch r.Method {
-		case http.MethodGet:
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			t := template.Must(s.layoutTpl.Clone())
-			_, _ = t.New("content").Parse(`
-<h2>Task actions</h2>
-<form method="post" action="/tasks/submit">
-  <div><label>Task ID: <input name="id" required></label></div>
-  <div><label>Action:
-    <select name="action">
-      <option value="start">start</option>
-      <option value="stop">stop</option>
-      <option value="done">done</option>
-      <option value="remove">remove</option>
-      <option value="log">log</option>
-      <option value="note">note</option>
-    </select>
-  </label></div>
-  <div><label>Note (for action "note", optional for "done"):<br><textarea name="note" rows="3" cols="40"></textarea></label></div>
-  <div><button type="submit">Execute</button></div>
-</form>`)
-			uname, _ := auth.UsernameFromRequest(r)
-			show, entries, moreURL, canMore, ret := s.footerData(r, uname)
-			_ = t.Execute(w, map[string]any{
-				"Active":     activeFromPath(r.URL.Path),
-				"ShowCmdLog": show, "CmdEntries": entries, "MoreURL": moreURL, "CanShowMore": canMore, "ReturnURL": ret,
-			})
-		case http.MethodPost:
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		default:
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		}
-	})
+	// The former page with a form for actions by task ID; the task lists offer them now
+	s.mux.Handle("/tasks/action", http.RedirectHandler("/open?html=1", http.StatusSeeOther))
 
-	// Submission der Aktionsseite
+	// Task action by ID
 	s.mux.HandleFunc("/tasks/submit", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -2337,7 +2279,7 @@ git push -u origin master</pre>`
 				status = "failed"
 			}
 			_, _ = t.New("content").Parse(`<h2>Sync: {{.Status}}</h2>
-{{if .Hint}}<div style="background:#fff3cd;padding:8px;border:1px solid #ffeeba;margin-bottom:8px;">{{.Hint}}</div>{{end}}
+{{if .Hint}}<div style="background:var(--yellow);padding:8px;border:1px solid var(--yellowline);margin-bottom:8px;">{{.Hint}}</div>{{end}}
 <pre style="white-space: pre-wrap;">{{.Out}}</pre>
 <p><a href="/open?html=1">Back to list</a></p>`)
 			_ = t.Execute(w, map[string]any{

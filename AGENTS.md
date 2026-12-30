@@ -58,6 +58,8 @@ HTML, CSS and JS are Go string templates. There is no frontend build step; keep 
   token (`/tasks/batch` still checks one additionally). Add new mutating routes to
   `TestMutatingRoutesRejectCrossOrigin`.
 - Use `filepath` for paths and keep Windows working.
+- Use the CSS variables of the layout (`var(--bg)`, …) for colours, never fixed values:
+  they carry the dark mode.
 - New logs, errors, UI text and docs are in English. Some older comments and
   messages are still German.
 - Run `gofmt` on new files. Several existing files are not gofmt-clean; do not
