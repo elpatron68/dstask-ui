@@ -25,13 +25,13 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
         go: [ '1.22.x' ]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: ${{ matrix.go }}
       - name: Cache Go build
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cache/go-build
@@ -107,13 +107,13 @@ jobs:
       # Upload coverage to Codecov (public repos work tokenless). Use token when provided.
       - name: Upload coverage to Codecov (tokenless)
         if: ${{ env.CODECOV_TOKEN == '' }}
-        uses: codecov/codecov-action@v4
+        uses: codecov/codecov-action@v7
         with:
           files: coverage.out
           fail_ci_if_error: false
       - name: Upload coverage to Codecov (with token)
         if: ${{ env.CODECOV_TOKEN != '' }}
-        uses: codecov/codecov-action@v4
+        uses: codecov/codecov-action@v7
         with:
           files: coverage.out
           token: ${{ env.CODECOV_TOKEN }}
@@ -134,9 +134,9 @@ jobs:
           - { goos: darwin,  goarch: amd64 }
           - { goos: darwin,  goarch: arm64 }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: '1.22.x'
       - name: Build
@@ -151,7 +151,7 @@ jobs:
           if [ "$GOOS" = "windows" ]; then EXT=".exe"; fi
           go build -o "$OUT/$BIN_NAME$EXT" ./cmd/dstask-web
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dstask-web-${{ matrix.target.goos }}-${{ matrix.target.goarch }}
           path: bin/${{ matrix.target.goos }}-${{ matrix.target.goarch }}/*
@@ -163,11 +163,11 @@ jobs:
     needs: build-artifacts
     steps:
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: dist
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: dist/**/*
           generate_release_notes: true

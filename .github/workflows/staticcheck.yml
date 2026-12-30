@@ -8,10 +8,11 @@ jobs:
   staticcheck:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          go-version-file: 'go.mod'
+          # staticcheck@latest needs a newer Go than go.mod; setup-go no longer downloads toolchains
+          go-version: 'stable'
           cache: true
       - name: Install staticcheck
         run: go install honnef.co/go/tools/cmd/staticcheck@latest
