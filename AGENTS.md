@@ -30,6 +30,7 @@ and macOS 26 refuses to start them.
 | `internal/server/tasklist.go` | Shared handler for all task lists |
 | `internal/server/actions.go` | Arguments for task actions, history page, undo |
 | `internal/server/links.go` | Links from tasks, tags and projects to the edit page and filtered lists |
+| `internal/server/taskmusic.go` | Station of a task: saving from the forms, player tokens |
 | `internal/server/filter.go` | Turns the filter form into dstask operators; dstask does the filtering |
 | `internal/server/taskedit.go` | Turns edit forms into `dstask modify` operators and field changes |
 | `internal/server/render.go` | Task, project and plain-text list rendering, pagination |
@@ -80,7 +81,7 @@ HTML, CSS and JS are Go string templates. There is no frontend build step; keep 
 - dstask output varies (JSON, wrapped JSON, plain text). Reuse the parsers in
   `util.go`, and extend `util_test.go` when changing them.
 - Flash text also carries the `__MUSIC_START__name|url|id=…|vol=…` and
-  `__MUSIC_STOP__` tokens, which the layout's JavaScript parses. Change both sides together.
+  `__MUSIC_STOP__|id=…` tokens, which the layout's JavaScript parses. Change both sides together.
 - `renderMarkdown` sanitizes the rendered HTML with bluemonday. Keep that step last;
   the Markdown library's own `SkipHTML`/`Safelink` flags are not sufficient.
 - `config.Load` creates the config file if it is missing. In tests pass a path

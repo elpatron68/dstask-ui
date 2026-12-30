@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -225,6 +224,17 @@ th.act{width:150px}
     return false;
   }
 
+  // Every page has its own player: remember the station of this browser tab, so
+  // that it continues on the next page. A paused one can be resumed there.
+  const tabKey = 'dstask-music-tab';
+  function remember(playing){
+    if (!current) return;
+    try { sessionStorage.setItem(tabKey, JSON.stringify({ name: current.name, url: current.url, id: current.id, playing: playing })); } catch(_){ }
+  }
+  function remembered(){
+    try { return JSON.parse(sessionStorage.getItem(tabKey)); } catch(_){ return null; }
+  }
+
   try {
     const baseVol = localStorage.getItem(volumeStorageKey(''));
     if (baseVol != null) {
@@ -236,11 +246,11 @@ th.act{width:150px}
 
   function setSrcAndPlay(name, url, opts){
     opts = opts || {};
+    const orig = url;
     current = {type:'radio', name, url, id: opts.id||'', volume: opts.vol, muted: opts.muted};
     if (elLabel) elLabel.textContent = name || url;
     // Immer über Proxy (mit Referer & Cache-Buster), da Quelle sonst 401/CORS liefern kann
     try {
-      const orig = url;
       // best-guess Referer je nach Stream-Host
       let upstream;
       try { upstream = new URL(orig); } catch(_) {}
@@ -306,8 +316,6 @@ th.act{width:150px}
           }
         })
         .catch(err=>log('volume fetch failed', err));
-    } else {
-      if (current) { applyStoredMuted(current.id); }
     }
     if (typeof current.muted !== 'boolean' && current) {
       applyStoredMuted(current.id);
@@ -318,18 +326,11 @@ th.act{width:150px}
     audio.load();
     // persist initial application so it's stored even ohne Slider-Interaktion
     persistCurrent('onStart');
-    // try to play with muted first to satisfy autoplay
-    audio.muted = true;
-    const p = audio.play();
-    if (p && typeof p.then === 'function') {
-      p.then(()=>{
-        log('play() resolved; unmuting soon');
-        setTimeout(()=>{ audio.muted = false; log('unmuted'); }, 600);
-      }).catch(err=>{
-        log('play() blocked (autoplay?):', err);
-        if (elLabel) elLabel.textContent = (name||url) + ' (click ▶️ to play)';
-      });
-    }
+    // Browsers may block sound until the user has interacted with the page
+    audio.play().catch(err=>{
+      log('play() blocked (autoplay?):', err);
+      if (elLabel && err.name === 'NotAllowedError') elLabel.textContent = (name||orig) + ' (click ▶️ to play)';
+    });
     // watchdog: if stuck in waiting, retry once
     let checks = 0;
     const iv = setInterval(()=>{
@@ -349,8 +350,10 @@ th.act{width:150px}
 
   // Controls
   elPlay && elPlay.addEventListener('click', ()=>{
-    if (audio.paused) { log('play click'); audio.play().catch(e=>log('play rejected', e)); }
-    else { log('pause click'); audio.pause(); }
+    const last = remembered();
+    if (!current && last) { log('resume click'); setSrcAndPlay(last.name, last.url, { id: last.id }); }
+    else if (audio.paused) { log('play click'); audio.play().catch(e=>log('play rejected', e)); }
+    else { log('pause click'); audio.pause(); remember(false); }
   });
   elMute && elMute.addEventListener('click', ()=>{ audio.muted = !audio.muted; log('mute', audio.muted); persistCurrent('muteClick'); });
   let volSaveTimer = null;
@@ -367,10 +370,14 @@ th.act{width:150px}
   audio.addEventListener('play',    ()=>log('event: play'));
   audio.addEventListener('pause',   ()=>log('event: pause'));
   audio.addEventListener('canplay', ()=>{ log('event: canplay'); if (audio.paused) { audio.play().catch(()=>{}); } });
-  audio.addEventListener('playing', ()=>log('event: playing'));
+  audio.addEventListener('playing', ()=>{
+    log('event: playing');
+    if (elLabel && current) elLabel.textContent = current.name || current.url;
+    remember(true);
+  });
   audio.addEventListener('waiting', ()=>{ log('event: waiting'); /* try nudging play */ if (audio.src) { audio.play().catch(()=>{}); } });
   audio.addEventListener('stalled', ()=>log('event: stalled'));
-  audio.addEventListener('error',   ()=>{ const e=audio.error; log('event: error', e && (e.code+':'+e.message)); });
+  audio.addEventListener('error',   ()=>{ const e=audio.error; log('event: error', e && (e.code+':'+e.message)); if (elLabel && current) elLabel.textContent = (current.name||current.url) + ' (not available)'; });
   audio.addEventListener('volumechange', ()=>{
     if (!current) return;
     try { localStorage.setItem(volumeStorageKey(current.id), String(audio.volume)); } catch(_){ }
@@ -380,9 +387,23 @@ th.act{width:150px}
   // API for server-driven start/stop
   window.dstaskMusic = {
     playRadio: (name, url, opts)=> setSrcAndPlay(name, url, opts),
-    stop: ()=>{ log('stop'); try{ audio.pause(); }catch(e){}; audio.currentTime = 0; current = null; persistCurrent = function(){}; },
+    // ids: tasks that were stopped; the station of another task keeps playing
+    stop: (ids)=>{
+      if (ids && current && current.id && ids.indexOf(current.id) < 0) return;
+      log('stop');
+      audio.pause(); audio.removeAttribute('src'); audio.load();
+      current = null; persistCurrent = function(){};
+      if (elLabel) elLabel.textContent = '—';
+      try { sessionStorage.removeItem(tabKey); } catch(_){ }
+    },
     setVolume: (v)=>{ applyVolume(parseFloat(v), 'api'); log('set volume', v); }
   };
+
+  const last = remembered();
+  if (last && last.url) {
+    if (last.playing) { setSrcAndPlay(last.name, last.url, { id: last.id }); }
+    else if (elLabel) { elLabel.textContent = (last.name||last.url) + ' (paused)'; }
+  }
 })();
 </script>
 {{ if .Flash }}<div class="flash {{.Flash.Type}}" role="status">{{ with .Flash.MusicToken }}<span hidden>{{.}}
@@ -472,7 +493,8 @@ th.act{width:150px}
     if(idx2 >= 0){
       if(window.dstaskMusic){
         log('calling stop');
-        window.dstaskMusic.stop();
+        var ids = /\|id=([\d,]+)/.exec(t.slice(idx2));
+        window.dstaskMusic.stop(ids ? ids[1].split(',') : null);
         return true;
       } else {
         log('dstaskMusic not available for stop');
@@ -735,6 +757,7 @@ func (s *Server) routes() {
 		}
 		username, _ := auth.UsernameFromRequest(r)
 		var ok, skipped, failed int
+		var changed []string
 		for _, id := range ids {
 			id = strings.TrimSpace(id)
 			if id == "" {
@@ -747,10 +770,11 @@ func (s *Server) routes() {
 				failed++
 			} else {
 				ok++
+				changed = append(changed, id)
 			}
 		}
 		msg := fmt.Sprintf("Batch %s: %d ok, %d skipped, %d failed", action, ok, skipped, failed)
-		s.setFlash(w, "info", msg)
+		s.setFlash(w, "info", withMusicToken(s.musicToken(username, action, changed...), msg))
 		if ok > 0 {
 			s.autoSync(username)
 		}
@@ -1676,7 +1700,14 @@ func (s *Server) routes() {
 			http.Redirect(w, r, "/tasks/new", http.StatusSeeOther)
 			return
 		}
-		s.setFlash(w, "success", "Task created")
+		msg := "Task created"
+		if id := addedTaskID(res.Stdout); id != "" {
+			if err := s.saveTaskMusic(username, id, r.Form, true); err != nil {
+				applog.Warnf("failed to save music for task %s: %v", id, err)
+				msg += ", but the music station could not be saved"
+			}
+		}
+		s.setFlash(w, "success", msg)
 		s.autoSync(username)
 		http.Redirect(w, r, "/open?html=1", http.StatusSeeOther)
 	})
@@ -1708,34 +1739,7 @@ func (s *Server) routes() {
 					s.setFlash(w, "error", "Task action failed")
 				} else {
 					applog.Infof("/tasks action ok: %s %s", act, id)
-					var token string
-					if act == "start" || act == "stop" {
-						if m, _, err := music.LoadForUser(s.cfg, username); err == nil && m.Tasks != nil {
-							if tm, ok := m.Tasks[id]; ok && tm.Type == "radio" && tm.URL != "" {
-								if act == "start" {
-									// include id and persisted volume/muted in token (always send volume to restore exact state)
-									token = "__MUSIC_START__" + tm.Name + "|" + tm.URL + "|id=" + id + "|vol=" + strconv.FormatFloat(float64(tm.Volume), 'f', 2, 32)
-									if tm.Muted {
-										token += "|muted=1"
-									}
-									applog.Infof("music token set for task %s start: %s", id, tm.URL)
-								} else {
-									token = "__MUSIC_STOP__"
-									applog.Infof("music token set for task %s stop", id)
-								}
-							} else {
-								applog.Debugf("no music mapping for task %s or URL empty", id)
-							}
-						} else if err != nil {
-							applog.Warnf("loading music map failed for %s: %v", username, err)
-						}
-					}
-					msg := "Task action applied"
-					if token != "" {
-						s.setFlash(w, "success", token+"\n"+msg)
-					} else {
-						s.setFlash(w, "success", msg)
-					}
+					s.setFlash(w, "success", withMusicToken(s.musicToken(username, act, id), "Task action applied"))
 					s.autoSync(username)
 				}
 				http.Redirect(w, r, "/open?html=1", http.StatusSeeOther)
@@ -2013,12 +2017,6 @@ func (s *Server) routes() {
 				return
 			}
 
-			// Music mapping from form
-			mtype := strings.TrimSpace(r.FormValue("music_type"))
-			mname := strings.TrimSpace(r.FormValue("music_name"))
-			murl := strings.TrimSpace(r.FormValue("music_url"))
-			mpath := strings.TrimSpace(r.FormValue("music_path"))
-
 			task := s.findTask(username, id, id)
 			if task == nil {
 				http.Error(w, "Task not found", http.StatusNotFound)
@@ -2030,25 +2028,8 @@ func (s *Server) routes() {
 				http.Redirect(w, r, "/tasks/"+id+"/edit", http.StatusSeeOther)
 				return
 			}
-			// Save music mapping based on form
-			if mtype != "" {
-				if mm, _, err := music.LoadForUser(s.cfg, username); err == nil {
-					if mm.Tasks == nil {
-						mm.Tasks = map[string]music.TaskMusic{}
-					}
-					tm := music.TaskMusic{Type: mtype, Name: mname}
-					if mtype == "radio" {
-						tm.URL = murl
-					} else if mtype == "folder" {
-						tm.Path = mpath
-					}
-					mm.Tasks[id] = tm
-					if _, err := music.SaveForUser(s.cfg, username, mm); err != nil {
-						applog.Warnf("failed to save music mapping: %v", err)
-					}
-				} else {
-					applog.Warnf("failed to load music map: %v", err)
-				}
+			if err := s.saveTaskMusic(username, id, r.Form, false); err != nil {
+				applog.Warnf("failed to save music for task %s: %v", id, err)
 			}
 			s.autoSync(username)
 			s.setFlash(w, "success", "Task updated successfully")
@@ -2126,7 +2107,7 @@ func (s *Server) routes() {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		s.setFlash(w, "success", "Task action applied")
+		s.setFlash(w, "success", withMusicToken(s.musicToken(username, action, id), "Task action applied"))
 		s.autoSync(username)
 		http.Redirect(w, r, "/open?html=1", http.StatusSeeOther)
 	})

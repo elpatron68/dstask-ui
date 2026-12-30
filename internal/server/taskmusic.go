@@ -1,0 +1,105 @@
+package server
+
+import (
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	applog "github.com/elpatron68/dstask-ui/internal/log"
+	"github.com/elpatron68/dstask-ui/internal/music"
+)
+
+const defaultMusicVolume = 0.8
+
+var addedTaskRe = regexp.MustCompile(`(?m)^Added (\d+):`)
+
+// addedTaskID returns the ID of the new task from the output of dstask add.
+func addedTaskID(out string) string {
+	if m := addedTaskRe.FindStringSubmatch(stripANSI(out)); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// saveTaskMusic stores the station from the task form. For a new task, a
+// station of an earlier task is discarded, because dstask reuses IDs.
+func (s *Server) saveTaskMusic(username, id string, form url.Values, isNew bool) error {
+	m, _, err := music.LoadForUser(s.cfg, username)
+	if err != nil {
+		return err
+	}
+	old, exists := m.Tasks[id]
+	if isNew && exists {
+		delete(m.Tasks, id)
+		old = music.TaskMusic{}
+	}
+	kind := strings.TrimSpace(form.Get("music_type"))
+	station := music.TaskMusic{
+		Type:   "radio",
+		Name:   strings.TrimSpace(form.Get("music_name")),
+		URL:    strings.TrimSpace(form.Get("music_url")),
+		Volume: old.Volume,
+		Muted:  old.Muted,
+	}
+	if station.Volume == 0 {
+		station.Volume = defaultMusicVolume
+	}
+	switch {
+	case station.URL != "" && (kind == "radio" || kind == "" && old.Type == ""):
+		m.Tasks[id] = station
+	case kind == "" && old.Type == "radio":
+		delete(m.Tasks, id)
+	default:
+		if !(isNew && exists) {
+			return nil // nothing to change
+		}
+	}
+	_, err = music.SaveForUser(s.cfg, username, m)
+	return err
+}
+
+// musicToken returns the flash token that makes the player follow a task
+// action, or "". The layout's JavaScript parses it.
+func (s *Server) musicToken(username, action string, ids ...string) string {
+	if !slices.Contains([]string{"start", "stop", "done", "remove"}, action) {
+		return ""
+	}
+	m, _, err := music.LoadForUser(s.cfg, username)
+	if err != nil {
+		applog.Warnf("loading music map failed for %s: %v", username, err)
+		return ""
+	}
+	var stations []string
+	for _, id := range ids {
+		if t, ok := m.Tasks[id]; ok && t.Type == "radio" && t.URL != "" {
+			stations = append(stations, id)
+		}
+	}
+	if len(stations) == 0 {
+		return ""
+	}
+	if action != "start" {
+		return "__MUSIC_STOP__|id=" + strings.Join(stations, ",")
+	}
+	id := stations[0]
+	t := m.Tasks[id]
+	volume := t.Volume
+	if volume == 0 {
+		volume = defaultMusicVolume // not stored by earlier versions
+	}
+	token := "__MUSIC_START__" + strings.ReplaceAll(t.Name, "|", "/") + "|" + t.URL + "|id=" + id + "|vol=" + strconv.FormatFloat(volume, 'f', 2, 32)
+	if t.Muted {
+		return token + "|muted=1"
+	}
+	return token + "|muted=0"
+}
+
+// withMusicToken puts the token in front of a flash message.
+func withMusicToken(token, msg string) string {
+	if token == "" {
+		return msg
+	}
+	return token + "\n" + msg
+}
