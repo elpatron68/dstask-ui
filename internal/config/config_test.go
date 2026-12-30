@@ -120,3 +120,18 @@ func TestLoadFromFileAndResolveHome(t *testing.T) {
 		t.Fatalf("expected %q, got %q", want, home)
 	}
 }
+
+func TestDstaskAutoUpdate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	// Existing configs without the key get the default
+	if err := os.WriteFile(path, []byte("listen: \":1\"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := Load(path); err != nil || !cfg.DstaskAutoUpdate {
+		t.Fatalf("expected default true: %v", err)
+	}
+	t.Setenv("DSTWEB_DSTASK_AUTOUPDATE", "false")
+	if cfg, err := Load(path); err != nil || cfg.DstaskAutoUpdate {
+		t.Fatalf("expected override false: %v", err)
+	}
+}

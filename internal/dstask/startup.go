@@ -36,35 +36,54 @@ func EnsureReady(cfg *config.Config, usernames []string) error {
     return nil
 }
 
+// ensureDstaskBinary sets cfg.DstaskBin to a usable dstask binary. If dstask is
+// missing or too old, a known good release is installed (see installUpdate).
 func ensureDstaskBinary(cfg *config.Config) error {
-    bin := strings.TrimSpace(cfg.DstaskBin)
-
-    // Wenn kein expliziter Pfad gesetzt ist, versuche PATH-Autodetektion
+    bin := selectBinary(cfg, findBinary(strings.TrimSpace(cfg.DstaskBin)), binaryVersion, installUpdate)
     if bin == "" {
-        if p, err := exec.LookPath("dstask"); err == nil {
-            cfg.DstaskBin = p
-            applog.Infof("using dstask binary from PATH: %s", p)
-            return nil
+        // Not found: open releases page and return OS-specific instructions
+        openReleasesPage()
+        return errors.New(buildInstallHint())
+    }
+    cfg.DstaskBin = bin
+    applog.Infof("using dstask binary: %s", bin)
+    return nil
+}
+
+// findBinary looks for the configured binary, then for dstask in PATH.
+func findBinary(configured string) string {
+    for _, name := range []string{configured, "dstask"} {
+        if name == "" {
+            continue
+        }
+        if p, err := exec.LookPath(name); err == nil {
+            return p
         }
     }
+    return ""
+}
 
-    // Existiert das angegebene Binary direkt oder im PATH?
-    if p, err := exec.LookPath(bin); err == nil {
-        cfg.DstaskBin = p
-        applog.Infof("dstask binary found: %s", p)
-        return nil
+func selectBinary(cfg *config.Config, found string, versionOf func(string) (version, bool), install func() (string, error)) string {
+    if found != "" {
+        v, ok := versionOf(found)
+        if !ok {
+            applog.Warnf("version of %s could not be determined; dstask >= %s is required", found, minVersion)
+            return found
+        }
+        if !v.less(minVersion) {
+            return found
+        }
+        applog.Warnf("dstask %s at %s is too old; >= %s is required", v, found, minVersion)
     }
-
-    // Letzter Versuch: plain "dstask" im PATH
-    if p, err := exec.LookPath("dstask"); err == nil {
-        cfg.DstaskBin = p
-        applog.Infof("dstask binary (fallback) from PATH: %s", p)
-        return nil
+    if !cfg.DstaskAutoUpdate {
+        return found
     }
-
-    // Not found: open releases page and return OS-specific instructions
-    openReleasesPage()
-    return errors.New(buildInstallHint())
+    installed, err := install()
+    if err != nil {
+        applog.Warnf("dstask %s could not be installed: %v", updateVersion, err)
+        return found
+    }
+    return installed
 }
 
 func ensureRepoForUser(r *Runner, username string) error {
