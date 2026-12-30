@@ -327,7 +327,7 @@ git branch --set-upstream-to=<remote>/<branch> master
 - `POST /tasks/batch` (batch actions for selected IDs)
 - `/music/proxy?url=…` (server-side audio proxy with referer passthrough)
 - `/music/active` (GET station of a running task, 204 if there is none)
-- `/music/tasks/{id}` (GET latest mapping, PUT updates from stream player)
+- `/music/tasks/{id}` (GET latest mapping, PUT updates from stream player; `{id}` is the UUID or the number of a task)
 - `/templates` (GET list, POST create), `/templates/new` (form), `/templates/{id}/edit` (GET form, POST update), `POST /templates/{id}/delete`
 - `/history` (latest changes with undo buttons)
 - `POST /undo` (roll back the last action, or the latest `steps` changes; with `head`, only if that commit is still the latest)

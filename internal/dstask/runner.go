@@ -196,6 +196,9 @@ func truncate(s string, max int) string {
 
 var uuidRe = regexp.MustCompile(`^[0-9a-fA-F-]{36}$`)
 
+// IsUUID reports whether s is the UUID of a task, not its number.
+func IsUUID(s string) bool { return uuidRe.MatchString(s) }
+
 // UpdateTaskFields sets string fields of a task or template (e.g. summary, notes)
 // by editing its YAML file and committing the change. dstask offers no
 // non-interactive way: modify cannot change the summary, and note only appends.

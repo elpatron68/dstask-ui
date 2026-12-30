@@ -39,7 +39,7 @@ and macOS 26 refuses to start them.
 | `internal/dstask/` | Runs the `dstask` binary; Git remote/clone/upstream; startup checks |
 | `internal/config/` | `~/.dstask-ui/config.yaml`, `DSTWEB_*` overrides, path expansion |
 | `internal/auth/` | Basic Auth (bcrypt), username in the request context |
-| `internal/music/` | Task-to-stream mapping in `.dstask/music-map.yaml` |
+| `internal/music/` | Stations by task UUID in `.dstask/music-map.yaml` |
 | `internal/ui/` | In-memory command log per user (footer) |
 
 HTML, CSS and JS are Go string templates. There is no frontend build step; keep it that way.
@@ -85,6 +85,8 @@ HTML, CSS and JS are Go string templates. There is no frontend build step; keep 
   `util.go`, and extend `util_test.go` when changing them.
 - Flash text also carries the `__MUSIC_START__name|url|id=…|vol=…` and
   `__MUSIC_STOP__|id=…` tokens, which the layout's JavaScript parses. Change both sides together.
+- Stations belong to task UUIDs, never to task numbers: dstask reuses numbers and assigns them
+  separately on each computer. Use `loadMusic` and `updateMusic`, which convert old files.
 - While music plays, pages are exchanged without a reload. Scripts inside `#page` run again each
   time: no global `let`/`const` and no listeners on `document` there.
 - `renderMarkdown` sanitizes the rendered HTML with bluemonday. Keep that step last;

@@ -138,6 +138,7 @@ func buildRowsFromTasks(tasks []map[string]any, statusFilter string) []map[strin
 		notes := trimQuotes(str(firstOf(t, "notes", "annotations", "note")))
 		rows = append(rows, map[string]string{
 			"id":       id,
+			"uuid":     str(firstOf(t, "uuid", "UUID")),
 			"status":   st,
 			"summary":  trimQuotes(str(firstOf(t, "summary", "description"))),
 			"project":  trimQuotes(str(firstOf(t, "project"))),

@@ -202,15 +202,15 @@ func TestMusicTasksHandlersPersistAndReturnState(t *testing.T) {
 	s := newTestServerWithStub(t, stub, home)
 
 	// Seed existing entry
-	m := music.Map{Version: 1, Tasks: map[string]music.TaskMusic{
-		"123": {Type: "radio", Name: "Init", URL: "https://stream", Volume: 0.42, Muted: true},
+	m := music.Map{Version: music.Version, Tasks: map[string]music.TaskMusic{
+		"11111111-1111-4111-8111-111111111111": {Type: "radio", Name: "Init", URL: "https://stream", Volume: 0.42, Muted: true},
 	}}
 	if _, err := music.SaveForUser(s.cfg, "admin", &m); err != nil {
 		t.Fatalf("seed map failed: %v", err)
 	}
 
 	// GET should return persisted values
-	reqGet := httptest.NewRequest(http.MethodGet, "/music/tasks/123", nil)
+	reqGet := httptest.NewRequest(http.MethodGet, "/music/tasks/11111111-1111-4111-8111-111111111111", nil)
 	reqGet.SetBasicAuth("admin", "admin")
 	rrGet := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rrGet, reqGet)
@@ -230,7 +230,7 @@ func TestMusicTasksHandlersPersistAndReturnState(t *testing.T) {
 		"muted":  false,
 	}
 	buf, _ := json.Marshal(payload)
-	reqPut := httptest.NewRequest(http.MethodPut, "/music/tasks/123", bytes.NewReader(buf))
+	reqPut := httptest.NewRequest(http.MethodPut, "/music/tasks/11111111-1111-4111-8111-111111111111", bytes.NewReader(buf))
 	reqPut.SetBasicAuth("admin", "admin")
 	reqPut.Header.Set("Content-Type", "application/json")
 	rrPut := httptest.NewRecorder()
@@ -244,7 +244,7 @@ func TestMusicTasksHandlersPersistAndReturnState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load map failed: %v", err)
 	}
-	entry, ok := loaded.Tasks["123"]
+	entry, ok := loaded.Tasks["11111111-1111-4111-8111-111111111111"]
 	if !ok {
 		t.Fatalf("task 123 missing after PUT")
 	}

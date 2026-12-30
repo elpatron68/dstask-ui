@@ -17,6 +17,11 @@ import (
 // repository. A stub accepts any command and cannot detect wrong arguments.
 func newDstaskServer(t *testing.T) (h http.Handler, post func(path string, form url.Values), run func(args ...string) string) {
 	t.Helper()
+	return newDstaskServerIn(t, t.TempDir())
+}
+
+func newDstaskServerIn(t *testing.T, home string) (h http.Handler, post func(path string, form url.Values), run func(args ...string) string) {
+	t.Helper()
 	bin := os.Getenv("DSTWEB_DSTASK_BIN")
 	if bin == "" {
 		bin = "dstask"
@@ -36,7 +41,6 @@ func newDstaskServer(t *testing.T) (h http.Handler, post func(path string, form 
 	t.Setenv("DSTASK_CONTEXT", "")
 	os.Unsetenv("DSTASK_CONTEXT")
 
-	home := t.TempDir()
 	repo := filepath.Join(home, ".dstask")
 	if out, err := exec.Command("git", "init", repo).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v: %s", err, out)
