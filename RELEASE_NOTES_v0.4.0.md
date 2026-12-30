@@ -14,4 +14,5 @@ This release makes the default settings safer and explains errors at the first s
 - **Fixes**
   - The app no longer starts if another program uses the port. On Windows and macOS it started without an error, but the browser reached the other program.
   - If Git does not know your name and email, dstask cannot save changes. The app now says so and shows the commands that fix it, instead of only "Task action failed". It also warns at startup.
+  - If dstask creates a task but cannot record the change, the radio station of the task is still saved, and the app says what happened.
   - Error messages are shown on all forms. Previously, the form for new tasks stayed empty without a message if creating the task failed.

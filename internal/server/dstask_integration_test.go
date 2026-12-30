@@ -245,7 +245,7 @@ func TestDstask_MissingGitIdentity(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 
 	for _, path := range []string{"/tasks", "/tasks/1/start"} {
-		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader("summary=TaskA"))
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader("summary=TaskA&music_type=radio&music_url=https://example.com/a"))
 		req.SetBasicAuth("admin", "admin")
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		rr := httptest.NewRecorder()
@@ -259,8 +259,12 @@ func TestDstask_MissingGitIdentity(t *testing.T) {
 			page.AddCookie(rr.Result().Cookies()[0])
 			rr = httptest.NewRecorder()
 			h.ServeHTTP(rr, page)
-			if !strings.Contains(rr.Body.String(), "Failed to create task: your name and email are not set in Git") {
-				t.Error("message not shown on the form")
+			if !strings.Contains(rr.Body.String(), "Task created, but the change could not be recorded: your name and email are not set in Git") {
+				t.Error("message not shown after the redirect")
+			}
+			// dstask created the task although it could not commit
+			if body := rr.Body.String(); !strings.Contains(body, "TaskA") || !strings.Contains(body, `data-url="https://example.com/a"`) {
+				t.Error("task or its station missing in the list")
 			}
 		}
 	}
