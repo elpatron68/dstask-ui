@@ -2231,9 +2231,6 @@ func (s *Server) routes() {
 		case http.MethodPost:
 			username, _ := auth.UsernameFromRequest(r)
 			applog.Infof("/sync POST from %s", username)
-			if dirty, err := dstask.IsRepoDirty(s.cfg, username); err == nil && dirty {
-				s.setFlash(w, "warning", "Local .dstask repository has uncommitted changes. Please commit or pull before syncing again.")
-			}
 			// Falls kein Git-Repo vorhanden ist, biete Clone-Form an
 			if uhome, ok := config.ResolveHomeForUsername(s.cfg, username); ok && uhome != "" {
 				dir := uhome
@@ -2273,14 +2270,20 @@ func (s *Server) routes() {
 				_ = t.Execute(w, nil)
 				return
 			}
-			// Upstream sicherstellen (best effort)
-			if _, err := s.runner.GitSetUpstreamIfMissing(username); err != nil {
-				applog.Warnf("/sync: upstream missing; automatic setup failed: %v", err)
+			// The first sync needs a commit and an upstream branch
+			var res dstask.Result
+			prepErr := s.runner.PrepareSync(username)
+			if dirty, err := dstask.IsRepoDirty(s.cfg, username); err == nil && dirty {
+				s.setFlash(w, "warning", "Local .dstask repository has uncommitted changes. Please commit or pull before syncing again.")
 			}
-			applog.Infof("/sync: starting dstask sync for %s", username)
-			res := s.runner.Run(username, 30_000_000_000, "sync") // 30s
+			if prepErr != nil {
+				applog.Warnf("/sync: preparing the first sync failed for %s: %v", username, prepErr)
+				res = dstask.Result{Err: prepErr, ExitCode: -1, Stderr: prepErr.Error()}
+			} else {
+				res = s.runner.Run(username, 30*time.Second, "sync")
+				s.cmdStore.Append(username, "Sync", []string{"sync"})
+			}
 			applog.Infof("/sync: finished for %s: code=%d timeout=%v err=%v", username, res.ExitCode, res.TimedOut, res.Err)
-			s.cmdStore.Append(username, "Sync", []string{"sync"})
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			t := template.Must(s.layoutTpl.Clone())
 			// Erkennung gängiger Git-Fehler für hilfreiche Hinweise
@@ -2290,6 +2293,8 @@ func (s *Server) routes() {
 				hint = `No upstream is set. Set it in the .dstask repository, e.g.:<br>
 <pre>git remote add origin &lt;REMOTE_URL&gt;
 git push -u origin master</pre>`
+			} else if strings.Contains(out, "refusing to merge unrelated histories") {
+				hint = `The remote repository was not created from the tasks on this computer. If it is a new one, for example with a README, use an empty repository instead. To use its tasks here, rename the local <code>.dstask</code> directory and clone the remote on the home page.`
 			}
 			status := "successful"
 			if res.Err != nil || res.ExitCode != 0 {
@@ -2336,15 +2341,7 @@ git push -u origin master</pre>`
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
-		// Upstream setzen, falls nötig (best effort)
-		if _, err := s.runner.GitSetUpstreamIfMissing(username); err != nil {
-			applog.Warnf("/sync/set-remote: failed to set upstream: %v", err)
-			// Tipp geben, aber nicht als fatal behandeln
-			s.setFlash(w, "warning", "Remote saved, but the upstream could not be set. Please set it in the repository.")
-			http.Redirect(w, r, "/", http.StatusSeeOther)
-			return
-		}
-		s.setFlash(w, "success", "Remote saved. You can run Sync now.")
+		s.setFlash(w, "success", "Remote saved. Run Sync now to transfer your tasks.")
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
 
@@ -2510,6 +2507,9 @@ func (s *Server) autoSync(username string) {
 		return
 	}
 	go func() {
+		if err := s.runner.PrepareSync(username); err != nil {
+			applog.Warnf("preparing the first sync failed for %s: %v", username, err)
+		}
 		res := s.runner.Run(username, 30*time.Second, "sync")
 		s.cmdStore.Append(username, "Auto sync", []string{"sync"})
 		if res.Err != nil || res.ExitCode != 0 || res.TimedOut {

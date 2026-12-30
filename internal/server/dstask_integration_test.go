@@ -269,3 +269,26 @@ func TestDstask_MissingGitIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestDstask_FirstSyncToEmptyRemote(t *testing.T) {
+	h, post, run := newDstaskServer(t)
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	if out, err := exec.Command("git", "init", "-q", "--bare", remote).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	run("add", "TaskA")
+	post("/sync/set-remote", url.Values{"url": {remote}})
+	for i := 0; i < 2; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/sync", nil)
+		req.SetBasicAuth("admin", "admin")
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		if !strings.Contains(rr.Body.String(), "Sync: successful") {
+			t.Fatalf("sync %d failed: %s", i+1, rr.Body.String())
+		}
+	}
+	out, err := exec.Command("git", "-C", remote, "log", "--all", "--format=%s").CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "TaskA") {
+		t.Errorf("task not pushed: %v: %s", err, out)
+	}
+}
