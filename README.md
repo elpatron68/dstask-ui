@@ -122,7 +122,7 @@ Once signed in you can open **Tasks → New** to create a task and attach a radi
 - `POST /sync` – run `dstask sync` (best-effort upstream auto-setup if needed).
 
 ### Troubleshooting
-- "address already in use" on `:8080`: stop the other process or set `DSTWEB_LISTEN` (e.g., `127.0.0.1:3000`).
+- "cannot listen on :8080": another program uses the port. Stop it, or choose another address with `-listen` or `DSTWEB_LISTEN` (e.g., `127.0.0.1:3000`).
 - `dstask` not found:
   - Install/Download `dstask` from `https://github.com/naggie/dstask/releases`, put it in your PATH (e.g., `/usr/local/bin/dstask` or `C:\\tools\\dstask.exe`) and make it executable.
   - Or set `DSTWEB_DSTASK_BIN` to the absolute path of the binary.

@@ -48,6 +48,12 @@ func main() {
 		}
 	}
 
+	// Before the startup checks, which may create a repository or install dstask
+	listener, err := listen(listenAddr)
+	if err != nil {
+		stdlog.Fatalf("cannot listen on %s: %v (choose another address with -listen, e.g. -listen 127.0.0.1:3000)", listenAddr, err)
+	}
+
 	// Startup-Checks: dstask-Binary + Repo(s)
 	usernames := make([]string, 0, len(cfg.Repos))
 	for uname := range cfg.Repos {
@@ -65,7 +71,7 @@ func main() {
 	srv := server.NewServerWithConfig(userStore, cfg)
 
 	stdlog.Printf("dstask web UI listening on %s", listenAddr)
-	if err := http.ListenAndServe(listenAddr, srv.Handler()); err != nil {
+	if err := http.Serve(listener, srv.Handler()); err != nil {
 		stdlog.Fatalf("server error: %v", err)
 	}
 }
