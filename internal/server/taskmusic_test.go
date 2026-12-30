@@ -83,3 +83,38 @@ func TestDstask_NewTaskWithMusic(t *testing.T) {
 		t.Errorf("starting the task does not start the station: %s", flash)
 	}
 }
+
+func TestDstask_StationOfRunningTask(t *testing.T) {
+	h, _, run := newDstaskServer(t)
+	run("add", "TaskA")
+	edit := func(form string) string {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/tasks/1/edit", strings.NewReader("summary=TaskA&"+form))
+		req.SetBasicAuth("admin", "admin")
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		flash, _ := url.QueryUnescape(rr.Header().Get("Set-Cookie"))
+		if !strings.Contains(flash, "Task updated successfully") {
+			t.Fatalf("edit failed: %d %s", rr.Code, flash)
+		}
+		return flash
+	}
+	const a, b = "music_type=radio&music_url=https://example.com/a", "music_type=radio&music_url=https://example.com/b"
+	if f := edit(a); strings.Contains(f, "__MUSIC") {
+		t.Errorf("station of a pending task must not start: %s", f)
+	}
+	run("1", "start")
+	if f := edit(a); strings.Contains(f, "__MUSIC") {
+		t.Errorf("unchanged station must not restart: %s", f)
+	}
+	if f := edit(b); !strings.Contains(f, "__MUSIC_START__|https://example.com/b|id=1|") {
+		t.Errorf("changed station does not start: %s", f)
+	}
+	if body := getAsAdmin(h, "/open?html=1").Body.String(); !strings.Contains(body, `data-url="https://example.com/b" data-vol="0.8"`) {
+		t.Error("list has no play button for the station")
+	}
+	if f := edit("music_type="); !strings.Contains(f, "__MUSIC_STOP__|id=1") {
+		t.Errorf("removed station does not stop: %s", f)
+	}
+}

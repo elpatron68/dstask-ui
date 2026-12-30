@@ -81,19 +81,27 @@ func (s *Server) musicToken(username, action string, ids ...string) string {
 		return ""
 	}
 	if action != "start" {
-		return "__MUSIC_STOP__|id=" + strings.Join(stations, ",")
+		return musicStopToken(stations...)
 	}
 	id := stations[0]
 	t := m.Tasks[id]
-	volume := t.Volume
-	if volume == 0 {
-		volume = defaultMusicVolume // not stored by earlier versions
-	}
-	token := "__MUSIC_START__" + strings.ReplaceAll(t.Name, "|", "/") + "|" + t.URL + "|id=" + id + "|vol=" + strconv.FormatFloat(volume, 'f', 2, 32)
+	token := "__MUSIC_START__" + strings.ReplaceAll(t.Name, "|", "/") + "|" + t.URL + "|id=" + id + "|vol=" + strconv.FormatFloat(stationVolume(t), 'f', 2, 32)
 	if t.Muted {
 		return token + "|muted=1"
 	}
 	return token + "|muted=0"
+}
+
+func musicStopToken(ids ...string) string {
+	return "__MUSIC_STOP__|id=" + strings.Join(ids, ",")
+}
+
+// stationVolume returns the volume of a station. Earlier versions did not store it.
+func stationVolume(t music.TaskMusic) float64 {
+	if t.Volume == 0 {
+		return defaultMusicVolume
+	}
+	return t.Volume
 }
 
 // withMusicToken puts the token in front of a flash message.

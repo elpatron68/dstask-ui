@@ -96,6 +96,7 @@ a.pill:hover,a.filter:hover,a.task:hover{text-decoration:underline}
 .actions{display:flex;gap:4px;align-items:center;white-space:nowrap}
 .actions form{margin:0}
 .menu{position:relative}
+.play-station{padding:0 2px;border:none;background:none;font:inherit;cursor:pointer}
 .menu summary{cursor:pointer;list-style:none;padding:1px 8px;border:1px solid #767676;border-radius:3px;background:#efefef;color:#000}
 .menu summary::-webkit-details-marker{display:none}
 .menu .items{position:absolute;right:0;top:calc(100% + 2px);z-index:10000;display:flex;flex-direction:column;min-width:130px;padding:4px;background:#fff;border:1px solid #d0d7de;border-radius:6px;box-shadow:0 8px 24px rgba(140,149,159,0.2)}
@@ -244,6 +245,14 @@ th.act{width:150px}
     }
   } catch(_){ }
 
+  // Browsers may block sound until the user has interacted with the page
+  function startPlaying(){
+    audio.play().catch(err=>{
+      log('play() failed', err);
+      if (elLabel && current && err.name === 'NotAllowedError') elLabel.textContent = (current.name||current.url) + ' (click ▶️ to play)';
+    });
+  }
+
   function setSrcAndPlay(name, url, opts){
     opts = opts || {};
     const orig = url;
@@ -260,6 +269,7 @@ th.act{width:150px}
       }
       url = '/music/proxy?url=' + encodeURIComponent(orig) + '&referer=' + encodeURIComponent(refererStr) + '&_ts=' + Date.now();
     } catch(e) { /* ignore */ }
+    current.direct = orig;
     log('set src', url);
     try { audio.pause(); } catch(e){}
     audio.src = url;
@@ -326,11 +336,7 @@ th.act{width:150px}
     audio.load();
     // persist initial application so it's stored even ohne Slider-Interaktion
     persistCurrent('onStart');
-    // Browsers may block sound until the user has interacted with the page
-    audio.play().catch(err=>{
-      log('play() blocked (autoplay?):', err);
-      if (elLabel && err.name === 'NotAllowedError') elLabel.textContent = (name||orig) + ' (click ▶️ to play)';
-    });
+    startPlaying();
     // watchdog: if stuck in waiting, retry once
     let checks = 0;
     const iv = setInterval(()=>{
@@ -377,7 +383,17 @@ th.act{width:150px}
   });
   audio.addEventListener('waiting', ()=>{ log('event: waiting'); /* try nudging play */ if (audio.src) { audio.play().catch(()=>{}); } });
   audio.addEventListener('stalled', ()=>log('event: stalled'));
-  audio.addEventListener('error',   ()=>{ const e=audio.error; log('event: error', e && (e.code+':'+e.message)); if (elLabel && current) elLabel.textContent = (current.name||current.url) + ' (not available)'; });
+  audio.addEventListener('error',   ()=>{ const e=audio.error; log('event: error', e && (e.code+':'+e.message));
+    if (current && current.direct) {
+      // The proxy cannot play every station, e.g. because of unusual headers
+      const direct = current.direct;
+      current.direct = '';
+      log('retry without proxy', direct);
+      audio.src = direct;
+      startPlaying();
+      return;
+    }
+    if (elLabel && current) elLabel.textContent = (current.name||current.url) + ' (not available)'; });
   audio.addEventListener('volumechange', ()=>{
     if (!current) return;
     try { localStorage.setItem(volumeStorageKey(current.id), String(audio.volume)); } catch(_){ }
@@ -398,6 +414,11 @@ th.act{width:150px}
     },
     setVolume: (v)=>{ applyVolume(parseFloat(v), 'api'); log('set volume', v); }
   };
+
+  document.addEventListener('click', e=>{
+    const b = e.target.closest('.play-station');
+    if (b) setSrcAndPlay(b.dataset.name, b.dataset.url, { id: b.dataset.id, vol: parseFloat(b.dataset.vol), muted: b.dataset.muted === 'true' });
+  });
 
   const last = remembered();
   if (last && last.url) {
@@ -2028,11 +2049,19 @@ func (s *Server) routes() {
 				http.Redirect(w, r, "/tasks/"+id+"/edit", http.StatusSeeOther)
 				return
 			}
+			before := s.musicToken(username, "start", id)
 			if err := s.saveTaskMusic(username, id, r.Form, false); err != nil {
 				applog.Warnf("failed to save music for task %s: %v", id, err)
 			}
 			s.autoSync(username)
-			s.setFlash(w, "success", "Task updated successfully")
+			// If the task is already running, the player follows a changed station
+			token := s.musicToken(username, "start", id)
+			if str(firstOf(task, "status")) != "active" || token == before {
+				token = ""
+			} else if token == "" {
+				token = musicStopToken(id)
+			}
+			s.setFlash(w, "success", withMusicToken(token, "Task updated successfully"))
 			// Redirect to return_to from form if available, otherwise try referer, otherwise /open
 			returnTo := strings.TrimSpace(r.FormValue("return_to"))
 			if returnTo == "" {

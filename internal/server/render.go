@@ -155,11 +155,9 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
 	t := template.Must(s.layoutTpl.Clone())
 	// load per-user music map to flag tasks with stream linkage (used later when building rows)
 	username, _ := auth.UsernameFromRequest(r)
-	musicSet := map[string]struct{}{}
+	stations := map[string]music.TaskMusic{}
 	if m, _, err := music.LoadForUser(s.cfg, username); err == nil && m != nil && m.Tasks != nil {
-		for tid := range m.Tasks {
-			musicSet[tid] = struct{}{}
-		}
+		stations = m.Tasks
 	}
 	// sorting
 	sortKey := r.URL.Query().Get("sort")
@@ -242,7 +240,7 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
       {{if not $.Resolved}}<td><input type="checkbox" name="ids" value="{{.id}}" form="batchForm" aria-label="Select task {{.id}}"/></td>
       <td class="wide">{{.id}}</td>{{end}}
       <td class="wide"><span class="badge status {{.status}}">{{.status}}</span></td>
-      <td style="white-space:pre-wrap;overflow-wrap:anywhere;">{{summaryHTML .id .summary}}{{if .hasMusic}} <span title="Music assigned">🎵</span>{{end}}{{if .hasNotes}} <span class="hovercard" style="white-space:normal;"><span class="label" title="Show notes">📝</span>
+      <td style="white-space:pre-wrap;overflow-wrap:anywhere;">{{summaryHTML .id .summary}}{{$id := .id}}{{with .station}} <button type="button" class="play-station" title="Play {{.Name}}" data-id="{{$id}}" data-name="{{.Name}}" data-url="{{.URL}}" data-vol="{{.Volume}}" data-muted="{{.Muted}}">🎵</button>{{end}}{{if .hasNotes}} <span class="hovercard" style="white-space:normal;"><span class="label" title="Show notes">📝</span>
           <div class="card"><div class="notes-content">{{renderMarkdown .notes}}</div></div>
         </span>{{end}}</td>
       <td class="wide">{{with .project}}<a class="filter" href="{{call $.FilterURL (projectOp .)}}" title="Filter by this project">{{.}}</a>{{end}}</td>
@@ -374,8 +372,8 @@ function askNote(form, label){
 			mm["overdue"] = isOverdue(due)
 		}
 		if id, ok := m["id"]; ok {
-			if _, ok2 := musicSet[id]; ok2 {
-				mm["hasMusic"] = true
+			if t, ok := stations[id]; ok && t.URL != "" {
+				mm["station"] = map[string]any{"Name": t.Name, "URL": t.URL, "Volume": stationVolume(t), "Muted": t.Muted}
 			}
 		}
 		rowsAny = append(rowsAny, mm)
