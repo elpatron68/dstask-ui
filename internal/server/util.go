@@ -181,6 +181,10 @@ func activeFromPath(path string) string {
 		return "version"
 	case strings.HasPrefix(path, "/sync"):
 		return "sync"
+	case strings.HasPrefix(path, "/unorganised"):
+		return "unorganised"
+	case strings.HasPrefix(path, "/history"):
+		return "history"
 	case strings.HasPrefix(path, "/undo"):
 		return "undo"
 	default:

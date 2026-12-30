@@ -19,34 +19,35 @@ any words after.
 
 Available commands:
 
-next              : Show most important tasks (priority, creation date -- truncated and default)
-add               : Add a task
-template          : Add a task template
-log               : Log a task (already resolved)
-start             : Change task status to active
-note              : Append to or edit note for a task
-stop              : Change task status to pending
-done              : Resolve a task
-context           : Set global context for task list and new tasks (use "none" to set no context)
-modify            : Set attributes for a task
-edit              : Edit task with text editor
-undo              : Undo last action with git revert
-sync              : Pull then push to git repository, automatic merge commit.
-open              : Open all URLs found in summary/annotations
-git               : Pass a command to git in the repository. Used for push/pull.
-remove            : Remove a task (use to remove tasks added by mistake)
-show-projects     : List projects with completion status
-show-tags         : List tags in use
-show-active       : Show tasks that have been started
-show-paused       : Show tasks that have been started then stopped
-show-open         : Show all non-resolved tasks (without truncation)
-show-resolved     : Show resolved tasks
-show-templates    : Show task templates
-show-unorganised  : Show untagged tasks with no projects (global context)
-bash-completion   : Print bash completion script to stdout
-zsh-completion    : Print zsh completion script to stdout
-help              : Get help on any command or show this message
-version           : Show dstask version information
+next                : Show most important tasks (priority, creation date -- truncated and default)
+add                 : Add a task
+template            : Add a task template
+log                 : Log a task (already resolved)
+start               : Change task status to active
+note                : Append to or edit note for a task
+stop                : Change task status to pending
+done                : Resolve a task
+context             : Set global context for task list and new tasks (use "none" to set no context)
+modify              : Set attributes for a task
+edit                : Edit task with text editor
+undo                : Undo last action with git revert
+sync                : Pull then push to git repository, automatic merge commit.
+open                : Open all URLs found in summary/annotations
+git                 : Pass a command to git in the repository. Used for push/pull.
+remove              : Remove a task (use to remove tasks added by mistake)
+show-projects       : List projects with completion status
+show-tags           : List tags in use
+show-active         : Show tasks that have been started
+show-paused         : Show tasks that have been started then stopped
+show-open           : Show all non-resolved tasks (without truncation)
+show-resolved       : Show resolved tasks
+show-templates      : Show task templates
+show-unorganised    : Show untagged tasks with no projects (global context)
+bash-completion     : Print bash completion script to stdout
+zsh-completion      : Print zsh completion script to stdout
+nushell-completion  : Print nushell completion script to stdout
+help                : Get help on any command or show this message
+version             : Show dstask version information
 ```
 
 # Syntax
@@ -60,12 +61,21 @@ version           : Show dstask version information
 | `P2`   | Normal   | Default priority                                                    |
 | `P3`   | Low      | Shown at bottom and faded.                                          |
 
+Several priorities in a filter or context match tasks with any of them, e.g.
+`dstask next P0 P1`. In a context `P0 P1`, `dstask next P1` narrows the filter
+down to `P1`. The priorities of such a context are not set on new tasks, so
+`dstask add foo` creates a P2 task that is not shown in the context.
+`dstask add foo P1` sets P1, a priority outside of the context is a conflict.
+Commands that set a priority (add, log, template, start, modify) accept only
+one.
+
 ## Operators
 
 | Symbol          | Syntax                   | Description                                                      | Example                                       |
 | --------------- | ------------------------ | ---------------------------------------------------------------- | --------------------------------------------- |
 | `+`             | `+<tag>`                 | Include tag. Filter/context, or when adding task.                | `dstask add fix server +work`                 |
 | `-`             | `-<tag>`                 | Exclude tag. Filter/context only.                                | `dstask next -feature`                        |
+| `+...*`/`-...*` | `+<prefix>*`             | Include/exclude tags by prefix. Filter/context only.             | `dstask next '+team:*' '-name:*'`             |
 | `--`            | `--`                     | Ignore context. When listing or adding tasks.                    | `dstask --`, `task add -- +home do guttering` |
 | `/`             | `/`                      | When adding a task, everything after will be a note.             | `dstask add check out ipfs / https://ipfs.io` |
 | `project:`      | `project:<project>`      | Set project. Filter/context, or when adding task.                | `dstask context project:dstask`               |
@@ -73,6 +83,7 @@ version           : Show dstask version information
 | `template:`     | `template:<id>`          | Base new task on a template.                                     | `dstask add template:24`                      |
 | `due:`          | `due:<date>`             | Set or filter by due date.                                       | `dstask add task due:friday`                  |
 | `due.[filter]`  | `due.[filter]:<date>`    | Filter tasks based on due date filter (before, after, in/on).    | `dstask next due.before:tomorrow`             |
+| `due:none`      | `due:none`, `due:any`    | Filter tasks without/with due date. `due:none` also clears it.   | `dstask next due:none`                        |
 
 
 ## State
@@ -115,6 +126,35 @@ dstask next due.after:tomorrow       # Tasks due after tomorrow
 dstask next due.on:tue               # Tasks due on Tuesday
 dstask next due:overdue              # Overdue tasks
 dstask next due.before:2025-12-31    # Tasks due before end of year
+dstask next due.before:today         # Tasks due until today (including overdue)
+dstask next due.after:2025-11-01 due.before:2025-11-30  # Tasks due in a date range
+dstask next due:this-week            # Tasks due this week (Monday to Sunday)
+dstask next due:next-month           # also: due:next-week, due:this-month
+dstask next due:none                 # Tasks without due date
+dstask next due:any                  # Tasks with a due date
+dstask 12 modify due:none            # Remove due date
+```
+
+`before` and `after` are inclusive, i.e. `due.before:friday` includes tasks due
+on Friday. `due:overdue` is the same as `due.before:today` and so includes tasks
+due today. One `due.after` and one `due.before` filter can be combined to a range.
+
+Relative dates in a context (e.g. `dstask context due:this-week`) are resolved
+when the context is set. Use `DSTASK_CONTEXT` for a context that moves along
+with the current date. A date range in the context is not set as due date on
+new tasks.
+
+### Filtering Tasks by Tag Prefix
+
+A tag ending in `*` matches all tags with that prefix. This is useful for
+`key:value` style tags. Wildcard tags can be used as filter and in contexts,
+but are not added to tasks. Quote them so that the shell does not expand them.
+A tag ending in `*` is always treated as a prefix.
+
+```bash
+dstask next '+team:*'                # Tasks with any team:... tag
+dstask next '-blockedby:*'           # Tasks without blockedby:... tag
+dstask next '-*'                     # Tasks without any tag
 ```
 
 # Contexts
@@ -138,12 +178,21 @@ Context is not synchronised between machines.
 # Dealing with merge conflicts
 
 Dstask is written in such a way that merge conflicts should not happen, unless
-a task is edited independently on 2 or more machines without synchronising. In
-practice this happens rarely; however when it does happen dstask will fail to
-commit and warn you. You'll then need to go to the underlying `~/.dstask` git
-repository and resolve manually before committing and running `dstask sync`. In
-some rare cases the ID can conflict. This is something dstask will soon be
-equipped to handle automatically when the `sync` command runs.
+a task is edited independently on 2 or more machines without synchronising.
+When this happens, `dstask sync` merges the conflicting tasks field by field:
+
+- a field changed on one machine only takes that change
+- tags and dependencies added or removed on either machine are merged
+- notes are merged as text. If both machines changed the same lines, the
+  conflict markers are left in the notes to tidy up with `dstask note`
+- a field changed differently on both machines keeps the local value, and the
+  other value is added to the notes as `sync conflict: <field> was <value> on
+  other side`
+- if the status differs, `resolved` wins, otherwise the local status is kept
+- a task deleted on one machine and edited on the other is kept
+
+If a conflicting file is not a task, the merge is aborted and must be resolved
+manually in the `~/.dstask` git repository, or with `dstask git pull`.
 
 # Performance
 

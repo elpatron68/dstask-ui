@@ -111,6 +111,7 @@ table, th, td, table pre {font-size:13px}
   <a href="/open?html=1" class="{{if eq .Active "open"}}active{{end}}">Open</a>
   <a href="/active?html=1" class="{{if eq .Active "active"}}active{{end}}">Active</a>
   <a href="/paused?html=1" class="{{if eq .Active "paused"}}active{{end}}">Paused</a>
+  <a href="/unorganised?html=1" class="{{if eq .Active "unorganised"}}active{{end}}" title="Tasks without tags and project, in any context">Unorganised</a>
   <a href="/resolved?html=1" class="{{if eq .Active "resolved"}}active{{end}}">Resolved</a>
   <a href="/tags" class="{{if eq .Active "tags"}}active{{end}}">Tags</a>
   <a href="/projects" class="{{if eq .Active "projects"}}active{{end}}">Projects</a>
@@ -119,6 +120,7 @@ table, th, td, table pre {font-size:13px}
   <a href="/tasks/new" class="{{if eq .Active "new"}}active{{end}}">New task</a>
   <a href="/tasks/action" class="{{if eq .Active "action"}}active{{end}}">Actions</a>
   <a href="/version" class="{{if eq .Active "version"}}active{{end}}">Version</a>
+  <a href="/history" class="{{if eq .Active "history"}}active{{end}}">History</a>
   <form method="post" action="/undo" style="display:inline;margin-left:8px;">
     <button type="submit" style="background:#f59e0b;color:#fff;border:none;padding:6px 10px;border-radius:4px;cursor:pointer;">Undo</button>
   </form>
@@ -711,21 +713,10 @@ func (s *Server) routes() {
 			if id == "" {
 				continue
 			}
-			var res dstask.Result
-			switch action {
-			case "start", "stop", "done", "remove", "log":
-				res = s.runner.Run(username, 10*time.Second, action, id)
-			case "note":
-				if note == "" {
-					skipped++
-					continue
-				}
-				res = s.runner.Run(username, 10*time.Second, "note", id, note)
-			default:
+			if _, err := taskActionArgs(action, id, note); err != nil {
 				skipped++
-				continue
-			}
-			if res.Err != nil || res.ExitCode != 0 || res.TimedOut {
+			} else if err := s.runTaskAction(username, action, id, note); err != nil {
+				applog.Warnf("batch %s failed for task %s: %v", action, id, err)
 				failed++
 			} else {
 				ok++
@@ -922,6 +913,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/open", s.taskListHandler("Open", "List open tasks", "show-open", ""))
 	s.mux.HandleFunc("/active", s.taskListHandler("Active", "List active tasks", "show-active", "active"))
 	s.mux.HandleFunc("/paused", s.taskListHandler("Paused", "List paused tasks", "show-paused", "paused"))
+	s.mux.HandleFunc("/unorganised", s.taskListHandler("Unorganised", "List unorganised tasks", "show-unorganised", ""))
 	s.mux.HandleFunc("/resolved", s.taskListHandler("Resolved", "List resolved tasks", "show-resolved", "resolved"))
 
 	s.mux.HandleFunc("/tags", func(w http.ResponseWriter, r *http.Request) {
@@ -1671,7 +1663,7 @@ func (s *Server) routes() {
 		// Handle task actions first (start|stop|done|remove|log)
 		if len(parts) == 3 && parts[0] == "tasks" {
 			act := strings.TrimSpace(parts[2])
-			if act == "start" || act == "stop" || act == "done" || act == "remove" || act == "log" {
+			if act == "start" || act == "stop" || act == "done" || act == "remove" || act == "log" || act == "note" {
 				// POST only: GET would bypass the cross-origin check (e.g. via <img src>)
 				if r.Method != http.MethodPost {
 					w.Header().Set("Allow", http.MethodPost)
@@ -1684,9 +1676,8 @@ func (s *Server) routes() {
 					return
 				}
 				username, _ := auth.UsernameFromRequest(r)
-				res := s.runner.Run(username, 10*time.Second, act, id)
-				if res.Err != nil || res.ExitCode != 0 || res.TimedOut {
-					applog.Warnf("/tasks action failed: %s %s code=%d timeout=%v err=%v", act, id, res.ExitCode, res.TimedOut, res.Err)
+				if err := s.runTaskAction(username, act, id, r.FormValue("note")); err != nil {
+					applog.Warnf("/tasks action failed: %s %s: %v", act, id, err)
 					s.setFlash(w, "error", "Task action failed")
 				} else {
 					applog.Infof("/tasks action ok: %s %s", act, id)
@@ -2070,7 +2061,7 @@ func (s *Server) routes() {
       <option value="note">note</option>
     </select>
   </label></div>
-  <div><label>Note (for action "note"):<br><textarea name="note" rows="3" cols="40"></textarea></label></div>
+  <div><label>Note (for action "note", optional for "done"):<br><textarea name="note" rows="3" cols="40"></textarea></label></div>
   <div><button type="submit">Execute</button></div>
 </form>`)
 			uname, _ := auth.UsernameFromRequest(r)
@@ -2104,23 +2095,8 @@ func (s *Server) routes() {
 			return
 		}
 		username, _ := auth.UsernameFromRequest(r)
-		timeout := 10 * time.Second
-		var res dstask.Result
-		switch action {
-		case "start", "stop", "done", "remove", "log":
-			res = s.runner.Run(username, timeout, action, id)
-		case "note":
-			if note == "" {
-				http.Error(w, "note required", http.StatusBadRequest)
-				return
-			}
-			res = s.runner.Run(username, timeout, "note", id, note)
-		default:
-			http.Error(w, "unknown action", http.StatusBadRequest)
-			return
-		}
-		if res.Err != nil || res.ExitCode != 0 || res.TimedOut {
-			http.Error(w, res.Stderr, http.StatusBadRequest)
+		if err := s.runTaskAction(username, action, id, note); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		s.setFlash(w, "success", "Task action applied")
@@ -2396,28 +2372,8 @@ git push -u origin master</pre>`
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
 
-	// Undo last action
-	s.mux.HandleFunc("/undo", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		username, _ := auth.UsernameFromRequest(r)
-		res := s.runner.Run(username, 10*time.Second, "undo")
-		s.cmdStore.Append(username, "Undo last action", []string{"undo"})
-
-		if res.Err != nil || res.ExitCode != 0 || res.TimedOut {
-			s.setFlash(w, "error", "Undo failed: "+res.Stderr)
-		} else {
-			s.setFlash(w, "success", "Last action undone")
-		}
-
-		referer := r.Header.Get("Referer")
-		if referer == "" {
-			referer = "/open?html=1"
-		}
-		http.Redirect(w, r, referer, http.StatusSeeOther)
-	})
+	s.mux.HandleFunc("/undo", s.undoHandler)
+	s.mux.HandleFunc("/history", s.historyHandler)
 }
 
 // ensureCSRFToken ensures a CSRF token cookie exists for the request and returns the token.

@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/elpatron68/dstask-ui/internal/auth"
@@ -20,6 +21,11 @@ func (s *Server) taskListHandler(title, logContext, command, status string) http
 		if html {
 			var operators []string
 			operators, words = listFilter(r.URL.Query())
+			if command == "show-unorganised" && len(operators) > 0 {
+				// show-unorganised accepts no filter: list untagged tasks in any
+				// context instead; those with a project are removed below
+				args = []string{"show-open", "--", "-*"}
+			}
 			args = append(args, operators...)
 		}
 		s.cmdStore.Append(username, logContext, args)
@@ -53,6 +59,9 @@ func (s *Server) taskListHandler(title, logContext, command, status string) http
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			s.renderListHTML(w, r, title, res.Stdout)
 			return
+		}
+		if command == "show-unorganised" {
+			rows = slices.DeleteFunc(rows, func(row map[string]string) bool { return row["project"] != "" })
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		s.renderExportTable(w, r, title, filterWords(rows, words), "")

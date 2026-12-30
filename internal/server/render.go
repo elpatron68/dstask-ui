@@ -261,7 +261,8 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
       <td>
         <form method="get" action="/tasks/{{index . "id"}}/edit" style="display:inline"><button type="submit" title="Edit task details">edit</button></form>
          · <form method="post" action="/tasks/{{index . "id"}}/start" style="display:inline"><button type="submit" {{if not .canStart}}disabled{{end}} title="Mark task as active">start</button></form>
-         · <form method="post" action="/tasks/{{index . "id"}}/done" style="display:inline"><button type="submit" {{if not .canDone}}disabled{{end}} title="Mark task as completed/resolved">done</button></form>
+         · <form method="post" action="/tasks/{{index . "id"}}/done" style="display:inline"><button type="submit" {{if not .canDone}}disabled{{end}} title="Mark task as completed/resolved">done</button>
+           <input type="hidden" name="note"/><button type="submit" {{if not .canDone}}disabled{{end}} title="Mark task as completed and add a closing note" onclick="var n = prompt('Closing note:'); if (n === null) { return false; } this.form.note.value = n;">done + note</button></form>
          · <form method="post" action="/tasks/{{index . "id"}}/stop" style="display:inline"><button type="submit" {{if not .canStop}}disabled{{end}} title="Pause/stop the task">stop</button></form>
          · <form method="post" action="/tasks/{{index . "id"}}/remove" style="display:inline" onsubmit="return confirm('Are you sure you want to delete this task?');"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"/><button type="submit" title="Delete the task">remove</button></form>
          {{if .hasURLs}} · <a href="/tasks/{{index . "id"}}/open" title="View and open URLs from this task">open</a>{{end}}
@@ -282,7 +283,7 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
       <option value="note">note</option>
     </select>
   </label>
-  <label style="margin-left:8px;">Note: <input name="note" placeholder="for action 'note'"/></label>
+  <label style="margin-left:8px;">Note: <input name="note" placeholder="for 'note', optional for 'done'"/></label>
   <button type="submit" style="margin-left:8px;">Apply</button>
 </form>
 {{if .Pagination}}
