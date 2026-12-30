@@ -229,3 +229,39 @@ func TestDstask_NewTaskFromTemplate(t *testing.T) {
 		t.Errorf("unexpected task: %v", b)
 	}
 }
+
+func TestDstask_MissingGitIdentity(t *testing.T) {
+	h, _, _ := newDstaskServer(t)
+	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL", "EMAIL"} {
+		t.Setenv(k, "")
+		os.Unsetenv(k)
+	}
+	// Without this, Git may derive an identity from the user and host name
+	cfg := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(cfg, []byte("[user]\n\tuseConfigOnly = true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", cfg)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+	for _, path := range []string{"/tasks", "/tasks/1/start"} {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader("summary=TaskA"))
+		req.SetBasicAuth("admin", "admin")
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		if flash, _ := url.QueryUnescape(rr.Header().Get("Set-Cookie")); !strings.Contains(flash, "git config --global user.name") {
+			t.Errorf("%s: cause not explained: %s", path, flash)
+		}
+		if path == "/tasks" { // the page after the failure must show the message
+			page := httptest.NewRequest(http.MethodGet, rr.Header().Get("Location"), nil)
+			page.SetBasicAuth("admin", "admin")
+			page.AddCookie(rr.Result().Cookies()[0])
+			rr = httptest.NewRecorder()
+			h.ServeHTTP(rr, page)
+			if !strings.Contains(rr.Body.String(), "Failed to create task: your name and email are not set in Git") {
+				t.Error("message not shown on the form")
+			}
+		}
+	}
+}

@@ -124,5 +124,17 @@ func (s *Server) runTaskAction(username, action, id, note string) error {
 	if err != nil {
 		return err
 	}
-	return resultError(s.runner.Run(username, 10*time.Second, args...))
+	return s.explain(username, resultError(s.runner.Run(username, 10*time.Second, args...)))
+}
+
+// explain replaces the error of a failed change if a missing Git identity is
+// the cause, which is common on a new computer.
+func (s *Server) explain(username string, err error) error {
+	if err == nil {
+		return nil
+	}
+	if cause := s.runner.CheckGitIdentity(username); cause != nil {
+		return cause
+	}
+	return err
 }

@@ -7,11 +7,11 @@ import (
 )
 
 func TestResolveListenAddress(t *testing.T) {
-	t.Run("defaults to :8080", func(t *testing.T) {
+	t.Run("defaults to the local address", func(t *testing.T) {
 		t.Setenv("DSTWEB_LISTEN", "")
 		got := resolveListenAddress(&config.Config{}, "")
-		if got != ":8080" {
-			t.Fatalf("expected :8080, got %s", got)
+		if got != "127.0.0.1:8080" {
+			t.Fatalf("expected 127.0.0.1:8080, got %s", got)
 		}
 	})
 

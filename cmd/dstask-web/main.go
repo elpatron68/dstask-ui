@@ -14,11 +14,11 @@ import (
 )
 
 func main() {
-	listenFlag := flag.String("listen", "", "override listen address (e.g. :8080 or 127.0.0.1:8080)")
+	listenFlag := flag.String("listen", "", "override listen address (e.g. 127.0.0.1:3000, or :8080 for all networks)")
 	flag.Parse()
 
 	username := getenvDefault("DSTWEB_USER", "admin")
-	password := getenvDefault("DSTWEB_PASS", "admin")
+	password := getenvDefault("DSTWEB_PASS", defaultPassword)
 
 	// Config laden aus <HOME>/.dstask-ui/config.yaml; wenn fehlend, wird sie mit Defaults erzeugt
 	cfg, err := config.Load("")
@@ -48,6 +48,18 @@ func main() {
 		}
 	}
 
+	if !isLocal(listenAddr) && usesDefaultPassword(cfg, password) {
+		stdlog.Fatalf("refusing to listen on %s: anyone in your network could log in with the default password. "+
+			"Set your own with DSTWEB_PASS or a user in config.yaml, or make the app available on this computer only with -listen %s",
+			listenAddr, config.DefaultListen)
+	}
+
+	// Before the startup checks, which may create a repository or install dstask
+	listener, err := listen(listenAddr)
+	if err != nil {
+		stdlog.Fatalf("cannot listen on %s: %v (choose another address with -listen, e.g. -listen 127.0.0.1:3000)", listenAddr, err)
+	}
+
 	// Startup-Checks: dstask-Binary + Repo(s)
 	usernames := make([]string, 0, len(cfg.Repos))
 	for uname := range cfg.Repos {
@@ -65,7 +77,7 @@ func main() {
 	srv := server.NewServerWithConfig(userStore, cfg)
 
 	stdlog.Printf("dstask web UI listening on %s", listenAddr)
-	if err := http.ListenAndServe(listenAddr, srv.Handler()); err != nil {
+	if err := http.Serve(listener, srv.Handler()); err != nil {
 		stdlog.Fatalf("server error: %v", err)
 	}
 }
@@ -88,5 +100,5 @@ func resolveListenAddress(cfg *config.Config, cli string) string {
 	if cfg != nil && cfg.Listen != "" {
 		return cfg.Listen
 	}
-	return ":8080"
+	return config.DefaultListen
 }

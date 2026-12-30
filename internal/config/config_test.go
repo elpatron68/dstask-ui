@@ -12,8 +12,8 @@ func TestDefaultHasReasonableValues(t *testing.T) {
 	if cfg.DstaskBin != "" {
 		t.Fatalf("expected empty default dstask bin, got %q", cfg.DstaskBin)
 	}
-	if cfg.Listen != ":8080" {
-		t.Fatalf("expected default listen :8080, got %q", cfg.Listen)
+	if cfg.Listen != "127.0.0.1:8080" {
+		t.Fatalf("expected default listen 127.0.0.1:8080, got %q", cfg.Listen)
 	}
 	if cfg.Logging.Level != "info" {
 		t.Fatalf("expected default log level info, got %q", cfg.Logging.Level)
