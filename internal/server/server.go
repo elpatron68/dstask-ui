@@ -58,7 +58,7 @@ func NewServerWithConfig(userStore auth.UserStore, cfg *config.Config) *Server {
 body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Helvetica,Arial,sans-serif;margin:16px}
 nav a{padding:6px 10px; text-decoration:none; color:#0366d6; border-radius:4px}
 nav a.active{background:#0366d6;color:#fff}
-nav{margin-bottom:12px}
+nav{display:flex;flex-wrap:wrap;align-items:center;gap:4px 5px;margin-bottom:12px}
 .cmdlog{margin-top:16px;border-top:1px solid #eee;padding-top:8px}
 .cmdlog .hdr{display:flex;justify-content:space-between;align-items:center}
 .cmdlog pre{background:#fff;border:1px solid #d0d7de;padding:8px;max-height:160px;overflow:auto}
@@ -121,8 +121,8 @@ table, th, td, table pre {font-size:13px}
   <a href="/tasks/action" class="{{if eq .Active "action"}}active{{end}}">Actions</a>
   <a href="/version" class="{{if eq .Active "version"}}active{{end}}">Version</a>
   <a href="/history" class="{{if eq .Active "history"}}active{{end}}">History</a>
-  <form method="post" action="/undo" style="display:inline;margin-left:8px;">
-    <button type="submit" style="background:#f59e0b;color:#fff;border:none;padding:6px 10px;border-radius:4px;cursor:pointer;">Undo</button>
+  <form method="post" action="/undo" style="margin:0;">
+    <button type="submit" style="background:#f59e0b;color:#fff;border:none;padding:6px 10px;border-radius:4px;cursor:pointer;font:inherit;">Undo</button>
   </form>
 </nav>
 <div id="music-player" style="position:fixed;right:16px;bottom:16px;background:#fff;border:1px solid #d0d7de;border-radius:6px;padding:8px;box-shadow:0 8px 24px rgba(140,149,159,0.2);">
