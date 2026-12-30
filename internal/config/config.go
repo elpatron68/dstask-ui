@@ -28,7 +28,7 @@ type UIConfig struct {
 
 type Config struct {
 	DstaskBin   string            `yaml:"dstaskBin"`
-	Listen      string            `yaml:"listen"` // listen address (e.g., ":8080")
+	Listen      string            `yaml:"listen"` // listen address (e.g., "127.0.0.1:8080", or ":8080" for all networks)
 	Users       []UserConfig      `yaml:"users"`
 	Repos       map[string]string `yaml:"repos"` // username -> path to ~/.dstask or home dir
 	Logging     LoggingConfig     `yaml:"logging"`
@@ -38,10 +38,13 @@ type Config struct {
 	DstaskAutoUpdate bool `yaml:"dstaskAutoUpdate"`
 }
 
+// DefaultListen makes the app reachable from this computer only.
+const DefaultListen = "127.0.0.1:8080"
+
 func Default() *Config {
 	return &Config{
 		DstaskBin:   defaultDstaskBin(),
-		Listen:      ":8080",
+		Listen:      DefaultListen,
 		Users:       []UserConfig{},
 		Repos:       map[string]string{},
 		Logging:     LoggingConfig{Level: "info"},

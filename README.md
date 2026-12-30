@@ -38,7 +38,7 @@ go build -o bin/dstask-web ./cmd/dstask-web
 - See the provided `config.yaml` for an example. Minimal setup (PATH autodetection):
 
 ```yaml
-listen: ":8080"
+listen: "127.0.0.1:8080"
 gitAutoSync: false
 repos:
   admin: "~/.dstask"      # user -> HOME/.dstask
@@ -122,7 +122,8 @@ Once signed in you can open **Tasks → New** to create a task and attach a radi
 - `POST /sync` – run `dstask sync` (best-effort upstream auto-setup if needed).
 
 ### Troubleshooting
-- "cannot listen on :8080": another program uses the port. Stop it, or choose another address with `-listen` or `DSTWEB_LISTEN` (e.g., `127.0.0.1:3000`).
+- "cannot listen on 127.0.0.1:8080": another program uses the port. Stop it, or choose another address with `-listen` or `DSTWEB_LISTEN` (e.g., `127.0.0.1:3000`).
+- "refusing to listen on :8080": the app would be reachable from the network with the default password. Set `DSTWEB_PASS` or a user in `config.yaml`, or use `listen: "127.0.0.1:8080"`. Configuration files created by v0.3.0 or older contain `listen: :8080`.
 - `dstask` not found:
   - Install/Download `dstask` from `https://github.com/naggie/dstask/releases`, put it in your PATH (e.g., `/usr/local/bin/dstask` or `C:\\tools\\dstask.exe`) and make it executable.
   - Or set `DSTWEB_DSTASK_BIN` to the absolute path of the binary.
@@ -218,7 +219,7 @@ See the provided `config.yaml` for an example. Fields:
 
 ```yaml
 # dstaskBin: "/usr/local/bin/dstask"      # optional; if omitted, PATH autodetection is used
-listen: ":8080"                           # listen address (e.g., ":8080" or "127.0.0.1:3000")
+listen: "127.0.0.1:8080"                  # this computer only; ":8080" for all networks
 gitAutoSync: false                         # auto run `dstask sync` after each task mutation
 users:                                      # optional; if empty, env fallback is used
   - username: "admin"
@@ -244,6 +245,7 @@ ui:
   - If it points to `.dstask`, that directory is used directly.
 - At runtime, `dstaskBin` can be overridden via `DSTWEB_DSTASK_BIN`.
 - Listen address can be overridden via `DSTWEB_LISTEN` (e.g., `:8080` or `127.0.0.1:3000`).
+- By default only this computer can reach the app (`127.0.0.1:8080`). To use it from other devices, set `listen: ":8080"` and your own password. With the default password `admin`, the app refuses to start on a network address.
 - Automatic installation of dstask can be toggled via `dstaskAutoUpdate` or `DSTWEB_DSTASK_AUTOUPDATE` (`true|false`, default `true`).
 - Auto sync can be toggled via `gitAutoSync` or the `DSTWEB_GIT_AUTOSYNC` environment variable (`true|false`).
 - Logging level can be overridden via `DSTWEB_LOG_LEVEL`.
@@ -259,7 +261,7 @@ import (
     "golang.org/x/crypto/bcrypt"
 )
 func main(){
-    h,_ := bcrypt.GenerateFromPassword([]byte("admin"), bcrypt.DefaultCost)
+    h,_ := bcrypt.GenerateFromPassword([]byte("your-password"), bcrypt.DefaultCost)
     fmt.Println(string(h))
 }
 ```
