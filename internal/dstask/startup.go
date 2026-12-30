@@ -32,6 +32,9 @@ func EnsureReady(cfg *config.Config, usernames []string) error {
         if err := ensureRepoForUser(r, user); err != nil {
             return err
         }
+        if err := r.CheckGitIdentity(user); err != nil {
+            applog.Warnf("user %q: %v", user, err)
+        }
     }
     return nil
 }

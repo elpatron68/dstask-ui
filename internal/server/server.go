@@ -1322,6 +1322,7 @@ func (s *Server) routes() {
 		uname, _ := auth.UsernameFromRequest(r)
 		show, entries, moreURL, canMore, ret := s.footerData(r, uname)
 		_ = t.Execute(w, map[string]any{
+			"Flash":       s.getFlash(r),
 			"Active":      activeFromPath(r.URL.Path),
 			"Projects":    projects,
 			"Tags":        tags,
@@ -1450,6 +1451,7 @@ func (s *Server) routes() {
 			}
 
 			_ = t.Execute(w, map[string]any{
+				"Flash":              s.getFlash(r),
 				"TemplateID":         templateID,
 				"Summary":            currentTemplate["summary"],
 				"Project":            currentTemplate["project"],
@@ -1660,6 +1662,7 @@ func (s *Server) routes() {
 		uname, _ := auth.UsernameFromRequest(r)
 		show, entries, moreURL, canMore, ret := s.footerData(r, uname)
 		_ = t.Execute(w, map[string]any{
+			"Flash":  s.getFlash(r),
 			"Active": activeFromPath(r.URL.Path), "Projects": projects, "Tags": tags, "Templates": templates, "SelectedTemplate": selectedTemplate,
 			"MusicType": "", "MusicName": "", "MusicURL": "",
 			"ShowCmdLog": show, "CmdEntries": entries, "MoreURL": moreURL, "CanShowMore": canMore, "ReturnURL": ret,
@@ -1746,8 +1749,9 @@ func (s *Server) routes() {
 		username, _ := auth.UsernameFromRequest(r)
 		res := s.runner.Run(username, 10_000_000_000, args...) // 10s
 		s.cmdStore.Append(username, "New task", append([]string{"add"}, args[1:]...))
-		if res.Err != nil || res.ExitCode != 0 || res.TimedOut {
-			s.setFlash(w, "error", "Failed to create task")
+		if err := s.explain(username, resultError(res)); err != nil {
+			applog.Warnf("creating a task failed: %v", err)
+			s.setFlash(w, "error", "Failed to create task: "+err.Error())
 			http.Redirect(w, r, "/tasks/new", http.StatusSeeOther)
 			return
 		}
@@ -1787,7 +1791,7 @@ func (s *Server) routes() {
 				username, _ := auth.UsernameFromRequest(r)
 				if err := s.runTaskAction(username, act, id, r.FormValue("note")); err != nil {
 					applog.Warnf("/tasks action failed: %s %s: %v", act, id, err)
-					s.setFlash(w, "error", "Task action failed")
+					s.setFlash(w, "error", "Task action failed: "+err.Error())
 				} else {
 					applog.Infof("/tasks action ok: %s %s", act, id)
 					s.setFlash(w, "success", withMusicToken(s.musicToken(username, act, id), "Task action applied"))
@@ -1839,6 +1843,7 @@ func (s *Server) routes() {
 			uname, _ := auth.UsernameFromRequest(r)
 			show, entries, moreURL, canMore, ret := s.footerData(r, uname)
 			_ = tpl.Execute(w, map[string]any{
+				"Flash":       s.getFlash(r),
 				"ID":          id,
 				"Summary":     summary,
 				"URLs":        urls,
@@ -1979,6 +1984,7 @@ func (s *Server) routes() {
 			uname, _ := auth.UsernameFromRequest(r)
 			show, entries, moreURL, canMore, ret := s.footerData(r, uname)
 			_ = t.Execute(w, map[string]any{
+				"Flash":              s.getFlash(r),
 				"TaskID":             id,
 				"Summary":            summary,
 				"Project":            project,
@@ -2029,7 +2035,7 @@ func (s *Server) routes() {
 				http.Error(w, "Task not found", http.StatusNotFound)
 				return
 			}
-			if err := s.applyEdit(username, id, "Edit task", r.Form, task); err != nil {
+			if err := s.explain(username, s.applyEdit(username, id, "Edit task", r.Form, task)); err != nil {
 				applog.Warnf("task edit failed: %v", err)
 				s.setFlash(w, "error", "Task update failed: "+err.Error())
 				http.Redirect(w, r, "/tasks/"+id+"/edit", http.StatusSeeOther)

@@ -122,6 +122,7 @@ Once signed in you can open **Tasks → New** to create a task and attach a radi
 - `POST /sync` – run `dstask sync` (best-effort upstream auto-setup if needed).
 
 ### Troubleshooting
+- "your name and email are not set in Git": dstask records every change with Git. Run `git config --global user.name "Your Name"` and `git config --global user.email "you@example.com"` once.
 - "cannot listen on 127.0.0.1:8080": another program uses the port. Stop it, or choose another address with `-listen` or `DSTWEB_LISTEN` (e.g., `127.0.0.1:3000`).
 - "refusing to listen on :8080": the app would be reachable from the network with the default password. Set `DSTWEB_PASS` or a user in `config.yaml`, or use `listen: "127.0.0.1:8080"`. Configuration files created by v0.3.0 or older contain `listen: :8080`.
 - `dstask` not found:
