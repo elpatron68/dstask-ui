@@ -128,7 +128,7 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 		data["Selected"], data["Link"], data["QR"] = selected.Base, link, code
 		data["Insecure"] = strings.HasPrefix(link, "http://")
 	}
-	t := template.Must(s.layoutTpl.Clone())
+	t := s.page(r)
 	template.Must(t.New("content").Parse(`<h2>Connect phone</h2>
 {{if .QR}}<p>Scan this code with the camera of your phone or tablet and log in as <strong>{{.User}}</strong>. It opens the <a href="/now" target="_blank">second screen</a>.</p>
 {{.QR}}

@@ -40,7 +40,7 @@ known vulnerabilities concern the app.
 | `internal/server/links.go` | Links from tasks, tags and projects to the edit page and filtered lists |
 | `internal/server/taskmusic.go` | Station of a task: saving from the forms, player tokens |
 | `internal/server/autosync.go` | Background sync after changes, reports failures once |
-| `internal/server/now.go`, `connect.go`, `login.go` | Second screen for phones, QR code, login page |
+| `internal/server/now.go`, `connect.go`, `login.go` | Second screen for phones, QR code, login and logout (browsers get the login page, scripts Basic Auth) |
 | `internal/server/pwa.go` | Manifest, icons and service worker of the second screen; files served without login |
 | `internal/server/sources.go`, `sourcelogin.go` | Setup page and schedule of the sources, login on the page of a service |
 | `internal/server/navigation.go` | Replaces only `#page` while music plays, so that the player survives |
@@ -72,6 +72,7 @@ HTML, CSS and JS are Go string templates. There is no frontend build step; keep 
   If a task or template form fails, use `s.formFailed(...)` instead, which keeps the input. New fields belong in `fillForm`.
 - Redirect to addresses from requests only through `localURL`. Answers of other servers must never reach the
   browser as a page of this app, see `streamType`. Log addresses of repositories only with `dstask.RedactURL`.
+- Start pages with `s.page(r)`, a copy of the layout for the user of the request.
 - Use `html/template` escaping. Return `template.HTML` only for sanitized content.
 - CSRF: `crossOriginProtection` (`csrf.go`) covers all routes, but only for unsafe
   methods. Never change state in a GET handler; check for POST/PUT/DELETE. Forms need no

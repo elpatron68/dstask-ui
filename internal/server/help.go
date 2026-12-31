@@ -76,6 +76,9 @@ const helpPage = `<div class="help">
 <h3 id="radio">Radio stations</h3>
 <p>A task can have a radio station that starts and stops with it. Open "Music (radio station)" when you create or change a task, and search for a station or select a previous one. The 🎵 in a list plays the station of a task.</p>
 
+<h3 id="logout">Log out</h3>
+<p>Your browser stays logged in for 30 days. "More" → "Log out" ends this and stops the radio. Other browsers and devices stay logged in.</p>
+
 <h3 id="sync">Sync</h3>
 <p>With a Git remote, your tasks and stations are the same on several computers. Set it up on the <a href="/">home page</a>. After that, the app syncs after every change, unless this is switched off in the configuration. The button "Sync" there does it immediately.</p>
 
@@ -94,7 +97,7 @@ const helpPage = `<div class="help">
 
 func (s *Server) handleHelp(w http.ResponseWriter, r *http.Request) {
 	username, _ := auth.UsernameFromRequest(r)
-	t := template.Must(s.layoutTpl.Clone())
+	t := s.page(r)
 	template.Must(t.New("content").Funcs(template.FuncMap{"listURL": listURL}).Parse(helpPage))
 	show, entries, moreURL, canMore, ret := s.footerData(r, username)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

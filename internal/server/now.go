@@ -49,7 +49,7 @@ form{margin:0}
   <form method="post" action="/now"><input type="hidden" name="uuid" value="{{.uuid}}"><button name="action" value="start">Start</button></form></div>
 {{else}}<p>No waiting tasks.</p>{{end}}
 </main>
-<div class="foot"><a href="/open?html=1">All tasks</a><form method="post" action="/undo"><button>Undo</button></form>{{if .Session}}<form method="post" action="/logout"><button>Log out</button></form>{{end}}</div>
+<div class="foot"><a href="/open?html=1">All tasks</a><form method="post" action="/undo"><button>Undo</button></form><form method="post" action="/logout"><button>Log out</button></form></div>
 <script>
 (function(){
   document.cookie = 'flash=; Max-Age=0; path=/';
@@ -117,9 +117,6 @@ func (s *Server) handleNow(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data := map[string]any{"Active": active, "Next": next, "Context": s.activeContext(r, username)}
-	if session, _ := s.sessions.Username(r); session != "" {
-		data["Session"] = true
-	}
 	if r.URL.Query().Get("poll") == "" { // messages would vanish with the next poll
 		if f := s.getFlash(r); f != nil {
 			data["Flash"] = f

@@ -81,6 +81,7 @@ func NewServerWithConfig(userStore auth.UserStore, cfg *config.Config) *Server {
 		"listURL":        listURL,
 		"navMore":        navMore,
 		"updateInfo":     s.updateInfo,
+		"currentUser":    func() string { return "" }, // see page
 	})
 	template.Must(baseTpl.New("updateNotice").Parse(updateNotice))
 	template.Must(baseTpl.New("musicFields").Parse(musicFieldsTemplate))
@@ -554,6 +555,7 @@ function dstaskFlash(){
     <a href="/connect" class="{{if eq .Active "connect"}}active{{end}}">Connect phone</a>
     <a href="/help" class="{{if eq .Active "help"}}active{{end}}">Help</a>
     <a href="/version" class="{{if eq .Active "version"}}active{{end}}">Version{{if updateInfo.Newer}} (update){{end}}</a>
+    <form method="post" action="/logout" target="_self" onsubmit="dstaskMusic.stop()"><input type="hidden" name="next" value="/"><button type="submit">Log out ({{currentUser}})</button></form>
   </div></details>
   <a href="/tasks/new" class="new {{if eq .Active "new"}}active{{end}}">+ New task</a>
   <form method="post" action="/undo" style="margin:0;">
@@ -917,7 +919,7 @@ func (s *Server) routes() {
 
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		t := template.Must(s.layoutTpl.Clone())
+		t := s.page(r)
 		_, _ = t.New("content").Parse(`<h1>dstask Web UI</h1><p>Signed in as: {{.User}}</p>
 {{template "updateNotice" .}}
 {{if .IsGitRepo}}
@@ -1002,7 +1004,7 @@ func (s *Server) routes() {
 		}
 		if r.URL.Query().Get("raw") != "1" {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			t := template.Must(s.layoutTpl.Clone())
+			t := s.page(r)
 			_, _ = t.New("content").Parse(`<h2>Tags</h2>
 {{range .Tags}}<a class="pill" href="{{listURL (print "+" .)}}" title="Show open tasks with this tag">{{.}}</a>{{else}}<p>No tags yet.</p>{{end}}`)
 			uname, _ := auth.UsernameFromRequest(r)
@@ -1060,7 +1062,7 @@ func (s *Server) routes() {
 			}
 			// Fallback: HTML mit Pre
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			t := template.Must(s.layoutTpl.Clone())
+			t := s.page(r)
 			_, _ = t.New("content").Parse(`<h2>Projects</h2>
 <pre style="white-space:pre-wrap;">{{.Out}}</pre>`)
 			uname, _ := auth.UsernameFromRequest(r)
@@ -1173,7 +1175,7 @@ func (s *Server) routes() {
 		}
 		templates := parseTemplatesFromOutput(res.Stdout)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		t := template.Must(s.layoutTpl.Clone())
+		t := s.page(r)
 		_, _ = t.New("content").Parse(`
 <h2>Templates <a href="/templates/new" style="font-size:14px;font-weight:normal;margin-left:8px;">(New template)</a></h2>
 {{if .Templates}}
@@ -1235,7 +1237,7 @@ func (s *Server) routes() {
 		projects := parseProjectsFromOutput(projRes.Stdout)
 		tags := parseTagsFromOutput(tagRes.Stdout)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		t := template.Must(s.layoutTpl.Clone())
+		t := s.page(r)
 		_, _ = t.New("content").Parse(`
 <h2>New template</h2>
 <form method="post" action="/templates">
@@ -1343,7 +1345,7 @@ func (s *Server) routes() {
 			}
 
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			t := template.Must(s.layoutTpl.Clone())
+			t := s.page(r)
 			_, _ = t.New("content").Parse(`
 <h2>Edit template #{{.TemplateID}}</h2>
 <form method="post" action="/templates/{{.TemplateID}}/edit">
@@ -1489,7 +1491,7 @@ func (s *Server) routes() {
 				return
 			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			t := template.Must(s.layoutTpl.Clone())
+			t := s.page(r)
 			_, _ = t.New("content").Parse(`<h2>Context</h2>
 <pre>{{.Out}}</pre>
 <form method="post" action="/context">
@@ -1562,7 +1564,7 @@ func (s *Server) routes() {
 		templates := parseTemplatesFromOutput(tmplRes.Stdout)
 		selectedTemplate := r.URL.Query().Get("template")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		t := template.Must(s.layoutTpl.Clone())
+		t := s.page(r)
 		_, _ = t.New("content").Parse(`
 <h2>New task</h2>
 <form method="post" action="/tasks">
@@ -1805,7 +1807,7 @@ func (s *Server) routes() {
 			urls := extractURLs(allText)
 
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			tpl := template.Must(s.layoutTpl.Clone())
+			tpl := s.page(r)
 			_, _ = tpl.New("content").Parse(`
 <h2>URLs in Task #{{.ID}}</h2>
 <p><strong>Summary:</strong> {{.Summary}}</p>
@@ -1884,7 +1886,7 @@ func (s *Server) routes() {
 			}
 
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			t := template.Must(s.layoutTpl.Clone())
+			t := s.page(r)
 			// Load existing music mapping for this task
 			mm, _ := s.loadMusic(username)
 			var mname, murl string
@@ -2176,7 +2178,7 @@ func (s *Server) routes() {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		t := template.Must(s.layoutTpl.Clone())
+		t := s.page(r)
 		_, _ = t.New("content").Parse(versionPage)
 		uname, _ := auth.UsernameFromRequest(r)
 		show, entries, moreURL, canMore, ret := s.footerData(r, uname)
@@ -2197,7 +2199,7 @@ func (s *Server) routes() {
 		switch r.Method {
 		case http.MethodGet:
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			t := template.Must(s.layoutTpl.Clone())
+			t := s.page(r)
 			_, _ = t.New("content").Parse(`<h2>Sync</h2>
 <p>Runs <code>dstask sync</code> (pull, merge, push). The underlying repo must have a remote with an upstream branch.</p>
 <form method="post" action="/sync"><button type="submit">Sync now</button></form>`)
@@ -2213,7 +2215,7 @@ func (s *Server) routes() {
 				}
 				if _, err := os.Stat(dir + string('/') + ".git"); err != nil {
 					w.Header().Set("Content-Type", "text/html; charset=utf-8")
-					t := template.Must(s.layoutTpl.Clone())
+					t := s.page(r)
 					_, _ = t.New("content").Parse(`<h2>Clone remote</h2>
 <p>No Git repository found. Enter a remote URL to clone it to <code>~/.dstask</code>.</p>
 <form method="post" action="/sync/clone-remote">
@@ -2231,7 +2233,7 @@ func (s *Server) routes() {
 			if u, _ := s.runner.GitRemoteURL(username); strings.TrimSpace(u) == "" {
 				applog.Warnf("/sync: no remote configured for %s", username)
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
-				t := template.Must(s.layoutTpl.Clone())
+				t := s.page(r)
 				_, _ = t.New("content").Parse(`<h2>Configure remote</h2>
 <p>Sync requires a remote repository. Enter a Git remote URL (e.g. <code>git@github.com:user/repo.git</code> or <code>https://github.com/user/repo.git</code>).</p>
 <form method="post" action="/sync/set-remote">
@@ -2262,7 +2264,7 @@ func (s *Server) routes() {
 			}
 			applog.Infof("/sync: finished for %s: code=%d timeout=%v err=%v", username, res.ExitCode, res.TimedOut, res.Err)
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			t := template.Must(s.layoutTpl.Clone())
+			t := s.page(r)
 			// Erkennung gängiger Git-Fehler für hilfreiche Hinweise
 			hint := ""
 			out := strings.TrimSpace(res.Stdout + "\n" + res.Stderr)
@@ -2497,6 +2499,13 @@ func (s *Server) getFlash(r *http.Request) *flash {
 // UseSessionKey replaces the random key, so that users stay logged in when the
 // app restarts.
 func (s *Server) UseSessionKey(key []byte) { s.sessions.Key = key }
+
+// page returns a copy of the layout for the user of the request. The caller
+// adds the template "content".
+func (s *Server) page(r *http.Request) *template.Template {
+	username, _ := auth.UsernameFromRequest(r)
+	return template.Must(s.layoutTpl.Clone()).Funcs(template.FuncMap{"currentUser": func() string { return username }})
+}
 
 func (s *Server) Handler() http.Handler {
 	// Everything except /healthz, /login and publicFiles requires authentication

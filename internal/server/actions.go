@@ -56,7 +56,7 @@ func (s *Server) historyHandler(w http.ResponseWriter, r *http.Request) {
 	if len(changes) > 0 {
 		head = changes[0].Hash
 	}
-	t := template.Must(s.layoutTpl.Clone())
+	t := s.page(r)
 	template.Must(t.New("content").Funcs(template.FuncMap{"inc": func(i int) int { return i + 1 }}).Parse(`
 <h2>History</h2>
 <p>The latest changes to your tasks, newest first. An undo is recorded as a new change, so it can be undone as well.</p>
