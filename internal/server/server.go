@@ -1144,14 +1144,14 @@ func (s *Server) routes() {
 
 			res := s.runner.Run(username, 10_000_000_000, args...) // 10s
 			s.cmdStore.Append(username, "Create template", args)
-			if res.Err != nil || res.ExitCode != 0 || res.TimedOut {
+			if err := s.explain(username, resultError(res)); err != nil {
 				applog.Warnf("template creation failed: code=%d timeout=%v err=%v", res.ExitCode, res.TimedOut, res.Err)
-				s.setFlash(w, "error", "Template creation failed: "+res.Stderr)
+				s.setFlash(w, "error", "The template could not be created: "+err.Error())
 				http.Redirect(w, r, "/templates/new", http.StatusSeeOther)
 				return
 			}
 			applog.Infof("template created successfully")
-			s.setFlash(w, "success", "Template created successfully")
+			s.setFlash(w, "success", withTitle("Template created", summary))
 			s.autoSync(username)
 			http.Redirect(w, r, "/templates", http.StatusSeeOther)
 			return
@@ -1440,11 +1440,11 @@ func (s *Server) routes() {
 			}
 			if err := s.applyEdit(username, templateID, "Update template", r.Form, task); err != nil {
 				applog.Warnf("template update failed: %v", err)
-				s.setFlash(w, "error", "Template update failed: "+err.Error())
+				s.setFlash(w, "error", "The template could not be changed: "+err.Error())
 				http.Redirect(w, r, "/templates/"+templateID+"/edit", http.StatusSeeOther)
 				return
 			}
-			s.setFlash(w, "success", "Template updated successfully")
+			s.setFlash(w, "success", withTitle("Template updated", summary))
 			s.autoSync(username)
 			http.Redirect(w, r, "/templates", http.StatusSeeOther)
 			return
@@ -1452,13 +1452,14 @@ func (s *Server) routes() {
 
 		// POST /templates/{id}/delete - Template löschen
 		if action == "delete" && r.Method == http.MethodPost {
+			title := str(firstOf(s.findTask(username, templateID, "show-templates"), "summary", "Summary"))
 			res := s.runner.Run(username, 5_000_000_000, "remove", templateID)
 			s.cmdStore.Append(username, "Delete template", []string{"remove", templateID})
-			if res.Err != nil || res.ExitCode != 0 || res.TimedOut {
+			if err := s.explain(username, resultError(res)); err != nil {
 				applog.Warnf("template deletion failed: code=%d timeout=%v err=%v", res.ExitCode, res.TimedOut, res.Err)
-				s.setFlash(w, "error", "Template deletion failed: "+res.Stderr)
+				s.setFlash(w, "error", "The template could not be deleted: "+err.Error())
 			} else {
-				s.setFlash(w, "success", "Template deleted successfully")
+				s.setFlash(w, "success", withTitle("Template deleted", title))
 				s.autoSync(username)
 			}
 			http.Redirect(w, r, "/templates", http.StatusSeeOther)
@@ -1511,8 +1512,8 @@ func (s *Server) routes() {
 			if r.FormValue("clear") == "1" {
 				res := s.runner.Run(username, 5_000_000_000, "context", "none")
 				s.cmdStore.Append(username, "Clear context", []string{"context", "none"})
-				if res.Err != nil && !res.TimedOut {
-					s.setFlash(w, "error", "Failed to clear context")
+				if err := resultError(res); err != nil {
+					s.setFlash(w, "error", "The context could not be cleared: "+err.Error())
 					http.Redirect(w, r, "/context", http.StatusSeeOther)
 					return
 				}
@@ -1529,12 +1530,12 @@ func (s *Server) routes() {
 			args := append([]string{"context"}, strings.Fields(val)...)
 			res := s.runner.Run(username, 5_000_000_000, args...)
 			s.cmdStore.Append(username, "Set context", args)
-			if res.Err != nil && !res.TimedOut {
-				s.setFlash(w, "error", "Failed to set context")
+			if err := resultError(res); err != nil {
+				s.setFlash(w, "error", "The context could not be set: "+err.Error())
 				http.Redirect(w, r, "/context", http.StatusSeeOther)
 				return
 			}
-			s.setFlash(w, "success", "Context set")
+			s.setFlash(w, "success", withTitle("Context set", val))
 			http.Redirect(w, r, "/context", http.StatusSeeOther)
 		default:
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -1705,7 +1706,7 @@ func (s *Server) routes() {
 		if err != nil {
 			applog.Warnf("creating a task failed: %v", err)
 			if id == "" {
-				s.setFlash(w, "error", "Failed to create task: "+err.Error())
+				s.setFlash(w, "error", "The task could not be created: "+err.Error())
 				http.Redirect(w, r, "/tasks/new", http.StatusSeeOther)
 				return
 			}
@@ -1732,7 +1733,7 @@ func (s *Server) routes() {
 			http.Redirect(w, r, "/open?html=1", http.StatusSeeOther)
 			return
 		}
-		s.setFlash(w, "success", "Task created")
+		s.setFlash(w, "success", withTitle("Task created", summary))
 		s.autoSync(username)
 		http.Redirect(w, r, "/open?html=1", http.StatusSeeOther)
 	})
@@ -1759,13 +1760,13 @@ func (s *Server) routes() {
 					return
 				}
 				username, _ := auth.UsernameFromRequest(r)
-				tasks := s.musicTasks(username, act)
+				tasks, title := s.musicTasks(username, act), s.taskTitle(username, id)
 				if err := s.runTaskAction(username, act, id, r.FormValue("note")); err != nil {
 					applog.Warnf("/tasks action failed: %s %s: %v", act, id, err)
-					s.setFlash(w, "error", "Task action failed: "+err.Error())
+					s.setFlash(w, "error", actionError(act, err))
 				} else {
 					applog.Infof("/tasks action ok: %s %s", act, id)
-					s.setFlash(w, "success", withMusicToken(s.musicToken(username, act, tasks[id]), "Task action applied"))
+					s.setFlash(w, "success", withMusicToken(s.musicToken(username, act, tasks[id]), actionMessage(act, title)))
 					s.autoSync(username)
 				}
 				http.Redirect(w, r, "/open?html=1", http.StatusSeeOther)
@@ -1783,7 +1784,7 @@ func (s *Server) routes() {
 			username, _ := auth.UsernameFromRequest(r)
 			task := s.findTask(username, id, id)
 			if task == nil {
-				http.Error(w, "Task not found", http.StatusNotFound)
+				s.taskGone(w, r)
 				return
 			}
 
@@ -1840,7 +1841,7 @@ func (s *Server) routes() {
 			task := s.findTask(username, id, id)
 			if task == nil {
 				applog.Warnf("task %s: not found", id)
-				http.Error(w, "Task not found", http.StatusNotFound)
+				s.taskGone(w, r)
 				return
 			}
 
@@ -2006,12 +2007,12 @@ func (s *Server) routes() {
 
 			task := s.findTask(username, id, id)
 			if task == nil {
-				http.Error(w, "Task not found", http.StatusNotFound)
+				s.taskGone(w, r)
 				return
 			}
 			if err := s.explain(username, s.applyEdit(username, id, "Edit task", r.Form, task)); err != nil {
 				applog.Warnf("task edit failed: %v", err)
-				s.setFlash(w, "error", "Task update failed: "+err.Error())
+				s.setFlash(w, "error", "The task could not be changed: "+err.Error())
 				http.Redirect(w, r, "/tasks/"+id+"/edit", http.StatusSeeOther)
 				return
 			}
@@ -2028,7 +2029,7 @@ func (s *Server) routes() {
 			} else if token == "" {
 				token = musicStopToken(uuid)
 			}
-			s.setFlash(w, "success", withMusicToken(token, "Task updated successfully"))
+			s.setFlash(w, "success", withMusicToken(token, withTitle("Task updated", summary)))
 			// Redirect to return_to from form if available, otherwise try referer, otherwise /open
 			returnTo := strings.TrimSpace(r.FormValue("return_to"))
 			if returnTo == "" {
@@ -2067,12 +2068,12 @@ func (s *Server) routes() {
 			return
 		}
 		username, _ := auth.UsernameFromRequest(r)
-		tasks := s.musicTasks(username, action)
+		tasks, title := s.musicTasks(username, action), s.taskTitle(username, id)
 		if err := s.runTaskAction(username, action, id, note); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		s.setFlash(w, "success", withMusicToken(s.musicToken(username, action, tasks[id]), "Task action applied"))
+		s.setFlash(w, "success", withMusicToken(s.musicToken(username, action, tasks[id]), actionMessage(action, title)))
 		s.autoSync(username)
 		http.Redirect(w, r, "/open?html=1", http.StatusSeeOther)
 	})
@@ -2142,7 +2143,7 @@ func (s *Server) routes() {
 			http.Error(w, res.Stderr, http.StatusBadRequest)
 			return
 		}
-		s.setFlash(w, "success", "Task modified")
+		s.setFlash(w, "success", withTitle("Task updated", s.taskTitle(username, id)))
 		s.autoSync(username)
 		http.Redirect(w, r, "/open?html=1", http.StatusSeeOther)
 	})
@@ -2305,7 +2306,7 @@ git push -u origin master</pre>`
 		username, _ := auth.UsernameFromRequest(r)
 		applog.Infof("/sync/set-remote from %s: url=%s", username, dstask.RedactURL(url))
 		if err := s.runner.GitSetRemoteOrigin(username, url); err != nil {
-			s.setFlash(w, "error", "Failed to set remote: "+stripANSI(err.Error()))
+			s.setFlash(w, "error", "The remote could not be saved: "+stripANSI(err.Error()))
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
@@ -2331,7 +2332,7 @@ git push -u origin master</pre>`
 		username, _ := auth.UsernameFromRequest(r)
 		applog.Infof("/sync/clone-remote from %s: url=%s", username, dstask.RedactURL(url))
 		if err := s.runner.GitCloneRemote(username, url); err != nil {
-			s.setFlash(w, "error", "Cloning failed: "+stripANSI(err.Error()))
+			s.setFlash(w, "error", "The repository could not be cloned: "+stripANSI(err.Error()))
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}

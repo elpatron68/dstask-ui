@@ -93,7 +93,7 @@ func TestDstask_BatchEdit(t *testing.T) {
 
 	before := run("show-open", "--")
 	for want, form := range map[string]url.Values{
-		"due date format": {"due": {"nonsense"}, "addTags": {"no"}}, "enter what to change": {}, "at the same time": {"addTags": {"x"}, "removeTags": {"x"}},
+		"not a valid due date": {"due": {"nonsense"}, "addTags": {"no"}}, "enter what to change": {}, "at the same time": {"addTags": {"x"}, "removeTags": {"x"}},
 	} {
 		if flash, _ := batch(form, "1", "2", "3"); !strings.HasPrefix(flash, "error") || !strings.Contains(flash, want) {
 			t.Errorf("%s: %q", want, flash)
@@ -111,7 +111,7 @@ func TestDstask_BatchEdit(t *testing.T) {
 	if flash, _ := batch(url.Values{"addTags": {"yes"}}, "99", "1"); !strings.HasPrefix(flash, "error") || !strings.Contains(flash, "1 of 2 tasks changed") || !strings.Contains(flash, "task 99") {
 		t.Error(flash)
 	}
-	if flash, _ := batch(url.Values{"action": {"start"}}, "1", "2"); !strings.Contains(flash, "Batch start: 2 ok") {
+	if flash, _ := batch(url.Values{"action": {"start"}}, "1", "2"); !strings.Contains(flash, "2 tasks started") {
 		t.Error(flash)
 	}
 	body := getAsAdmin(s.Handler(), "/open?html=1&q=TaskC").Body.String()

@@ -100,11 +100,15 @@ func (s *Server) undoHandler(w http.ResponseWriter, r *http.Request) {
 		steps = n
 	}
 	username, _ := auth.UsernameFromRequest(r)
+	last := ""
+	if changes, err := s.runner.History(username, 1); err == nil && len(changes) > 0 {
+		last = changes[0].Summary
+	}
 	s.cmdStore.Append(username, "Undo", []string{"undo", strconv.Itoa(steps)})
 	if err := s.runner.Undo(username, steps, r.FormValue("head")); err != nil {
-		s.setFlash(w, "error", "Undo failed: "+stripANSI(err.Error()))
+		s.setFlash(w, "error", "The change could not be undone: "+stripANSI(err.Error()))
 	} else {
-		msg := "Last action undone"
+		msg := withTitle("Undone", last)
 		if steps > 1 {
 			msg = fmt.Sprintf("Last %d changes undone", steps)
 		}

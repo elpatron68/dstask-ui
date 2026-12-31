@@ -33,6 +33,7 @@ known vulnerabilities concern the app.
 | `internal/server/actions.go` | Arguments for task actions, history page, undo |
 | `internal/server/batch.go` | Actions and changes for several selected tasks |
 | `internal/server/help.go` | Help page; its filter examples are tested with dstask |
+| `internal/server/messages.go` | Texts of the messages after actions |
 | `internal/server/links.go` | Links from tasks, tags and projects to the edit page and filtered lists |
 | `internal/server/taskmusic.go` | Station of a task: saving from the forms, player tokens |
 | `internal/server/autosync.go` | Background sync after changes, reports failures once |

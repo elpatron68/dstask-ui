@@ -145,13 +145,13 @@ func (s *Server) nowAction(w http.ResponseWriter, r *http.Request, username stri
 	}
 	switch {
 	case err != nil:
-		s.setFlash(w, "error", "Task action failed: "+err.Error())
+		s.setFlash(w, "error", actionError(action, err))
 	case id == "":
 		s.setFlash(w, "warning", "This task is no longer open.")
 	default:
 		if err := s.runTaskAction(username, action, id, ""); err != nil {
 			applog.Warnf("/now: %s %s failed: %v", action, id, err)
-			s.setFlash(w, "error", "Task action failed: "+err.Error())
+			s.setFlash(w, "error", actionError(action, err))
 		} else {
 			s.autoSync(username)
 		}
