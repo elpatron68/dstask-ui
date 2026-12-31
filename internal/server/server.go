@@ -595,7 +595,7 @@ func (s *Server) routes() {
 		params.Set("limit", "20")
 		u.RawQuery = params.Encode()
 		req, _ := http.NewRequest(http.MethodGet, u.String(), nil)
-		req.Header.Set("User-Agent", "dstask-web/0.9.2")
+		req.Header.Set("User-Agent", "dstask-web/0.10.0")
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
