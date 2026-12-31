@@ -2,7 +2,8 @@
 
 Guidance for coding agents working on **dstask-web**, a Go web UI for the
 [dstask](https://github.com/naggie/dstask) CLI with a per-task radio player.
-See `README.md` for user documentation and `RELEASE.md` for releases.
+See `README.md` for user documentation, `CONTRIBUTING.md` for contributors, `docs/plugins.md` for
+plugins and `RELEASE.md` for releases.
 
 ## Commands
 
@@ -43,6 +44,8 @@ and macOS 26 refuses to start them.
 | `internal/server/util.go` | Parsing dstask output, filters, sorting, due dates, Markdown |
 | `internal/dstask/` | Runs the `dstask` binary; Git remote/clone/upstream; startup checks |
 | `internal/source/` | Sync with issue trackers and CalDAV (`forge.go`, `gitlab.go`, `google.go` with `oauth.go`, `caldav.go`, `ical.go`): providers, rules (`sync.go`), tokens and state in `~/.dstask-ui` |
+| `internal/source/plugin.go` | Plugins: finds and runs external programs as sources |
+| `examples/` | Example plugins (`plugins/`, covered by tests) and start scripts for Tailscale |
 | `internal/config/` | `~/.dstask-ui/config.yaml`, `DSTWEB_*` overrides, path expansion |
 | `internal/auth/` | Basic Auth (bcrypt), signed session cookies, username in the request context |
 | `internal/music/` | Stations by task UUID in `.dstask/music-map.yaml` |
@@ -103,7 +106,6 @@ HTML, CSS and JS are Go string templates. There is no frontend build step; keep 
 - The UUID of an imported task is calculated from type, server and item ID (`Config.TaskUUID`). Changing that imports
   everything twice. For CalDAV, the server is only scheme and host. Change calendar objects line by line (`todo.setDone`): other programs keep data in them. Sources write task files with `Runner.ChangeTaskFiles`, never with dstask arguments: their text is foreign.
 - Never use `InsecureSkipVerify`. An accepted certificate is stored in the source (`certificate.go`), and providers get their HTTP client from `Config.client`.
-- Plugins (`plugin.go`, `docs/plugins.md`) are only defined by files on the computer, never by the web interface. Changes of the protocol must keep existing plugins working.
 - A provider must return a complete list or an error, and tests must never contact a real service.
 - While music plays, pages are exchanged without a reload. Scripts inside `#page` run again each
   time: no global `let`/`const` and no listeners on `document` there.
@@ -112,6 +114,35 @@ HTML, CSS and JS are Go string templates. There is no frontend build step; keep 
 - `config.Load` creates the config file if it is missing. In tests pass a path
   below `t.TempDir()`.
 - `backlog.md` and the README roadmap are partly outdated; check the code first.
+
+## Plugins
+
+A plugin is an external program that answers one JSON request per start (`describe`, `list`, `get`,
+`set_done`). `docs/plugins.md` defines the protocol; read it before you write or change anything here.
+
+**Writing a plugin** needs no change of the Go code:
+
+- Start from `examples/plugins/webservice.py` (REST API) or `todotxt.py` (file), and go through the
+  checklist under "Testing" in `docs/plugins.md`. Prefer a plugin to a new built-in source.
+- `list` returns everything or an error, never a part. IDs never change. `set_done` may be repeated.
+- Read and write UTF-8 bytes; only the answer goes to stdout. Send tokens only to the server of the
+  service, not to the target of a redirect. Never put tokens into arguments, messages or logs.
+- Try it with single requests on stdin first, then in the app with a throwaway home (see below).
+  Do not contact a real service or complete real items unless the user has agreed.
+- Plugins in `examples/` use only the standard library of Python and are tested against a local
+  server or file, see `plugin_examples_test.go` and `sources_plugin_test.go`.
+
+**Changing the interface** (`internal/source/plugin.go`):
+
+- Commands come only from files on the computer (plugin directory, `config.yaml`), never from the web
+  interface or from request input. Never download plugins or start them through a shell.
+- Existing plugins must keep working: only add optional properties. Anything else needs a new
+  `pluginProtocol` version that still accepts the old one.
+- Output of a plugin is foreign: keep the limits for time and size, validate every property, and hide
+  secret fields in messages (`withoutSecrets`). An invalid answer is an error, never an empty list.
+- The name of a plugin and its `key` fields are part of `Config.Key`, and thus of the task UUIDs.
+- Update `docs/plugins.md`, both examples and `plugin_test.go` together. The first Python block of the
+  documentation is run by a test.
 
 ## Testing safely
 
