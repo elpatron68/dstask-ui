@@ -26,8 +26,21 @@ func main() {
 		return
 	}
 
+	if len(os.Args) > 1 && os.Args[1] == "service" {
+		os.Exit(serviceCommand(os.Args[2:], os.Stdout))
+	}
+
 	listenFlag := flag.String("listen", "", "override listen address (e.g. 127.0.0.1:3000, or :8080 for all networks)")
+	logFlag := flag.String("log", "", "write messages to this file instead of the terminal")
 	flag.Parse()
+	if *logFlag != "" {
+		// Replaced at each start, so that it does not grow without limit
+		f, err := os.Create(*logFlag)
+		if err != nil {
+			stdlog.Fatalf("cannot write messages: %v", err)
+		}
+		stdlog.SetOutput(f)
+	}
 
 	username := getenvDefault("DSTWEB_USER", "admin")
 	password := getenvDefault("DSTWEB_PASS", defaultPassword)
