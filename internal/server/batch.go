@@ -161,7 +161,7 @@ func (s *Server) batchHandler(w http.ResponseWriter, r *http.Request) {
 			s.autoSync(username)
 		}
 		if err != nil {
-			back("error", "Batch edit: "+err.Error())
+			back("error", "The tasks could not all be changed: "+err.Error())
 			return
 		}
 		back("success", message)
@@ -170,6 +170,7 @@ func (s *Server) batchHandler(w http.ResponseWriter, r *http.Request) {
 
 	tasks := s.musicTasks(username, action)
 	var ok, skipped, failed int
+	reason := ""
 	var changed []string
 	for _, id := range ids {
 		if _, err := taskActionArgs(action, id, note); err != nil {
@@ -177,6 +178,9 @@ func (s *Server) batchHandler(w http.ResponseWriter, r *http.Request) {
 		} else if err := s.runTaskAction(username, action, id, note); err != nil {
 			applog.Warnf("batch %s failed for task %s: %v", action, id, err)
 			failed++
+			if reason == "" {
+				reason = fmt.Sprintf(". Task %s: %v", id, err)
+			}
 		} else {
 			ok++
 			changed = append(changed, tasks[id])
@@ -185,6 +189,6 @@ func (s *Server) batchHandler(w http.ResponseWriter, r *http.Request) {
 	if ok > 0 {
 		s.autoSync(username)
 	}
-	msg := fmt.Sprintf("Batch %s: %d ok, %d skipped, %d failed", action, ok, skipped, failed)
-	back("info", withMusicToken(s.musicToken(username, action, changed...), msg))
+	kind, msg := batchMessage(action, ok, skipped, failed)
+	back(kind, withMusicToken(s.musicToken(username, action, changed...), msg+reason))
 }

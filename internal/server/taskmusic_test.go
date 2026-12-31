@@ -98,7 +98,7 @@ func TestDstask_StationOfRunningTask(t *testing.T) {
 		rr := httptest.NewRecorder()
 		h.ServeHTTP(rr, req)
 		flash, _ := url.QueryUnescape(rr.Header().Get("Set-Cookie"))
-		if !strings.Contains(flash, "Task updated successfully") {
+		if !strings.Contains(flash, "Task updated: ") {
 			t.Fatalf("edit failed: %d %s", rr.Code, flash)
 		}
 		return flash

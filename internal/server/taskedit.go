@@ -165,13 +165,13 @@ func (s *Server) applyEdit(username, id, logContext string, form url.Values, tas
 
 func resultError(res dstask.Result) error {
 	if res.TimedOut {
-		return errors.New("dstask timed out")
+		return errors.New("dstask did not answer in time, please try again")
 	}
 	if res.Err == nil && res.ExitCode == 0 {
 		return nil
 	}
 	if msg := strings.TrimSpace(stripANSI(res.Stderr)); msg != "" {
-		return errors.New(msg)
+		return errors.New(explainDstask(msg))
 	}
-	return errors.New("dstask failed")
+	return errors.New("dstask failed without giving a reason")
 }
