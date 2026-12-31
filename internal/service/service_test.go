@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fake returns a service in a temporary directory that records the commands
@@ -160,5 +161,47 @@ func TestNew(t *testing.T) {
 	s, err := New()
 	if err != nil || !filepath.IsAbs(s.Program) || s.Messages() == "" {
 		t.Errorf("%+v %v", s, err)
+	}
+}
+
+// The installed program is also used for "service status" and "service
+// uninstall". Only processes of this test binary are concerned here.
+func TestWindows_OwnProcess(t *testing.T) {
+	if os.Getenv("SERVICE_TEST_CHILD") != "" {
+		time.Sleep(time.Minute)
+		return
+	}
+	if runtime.GOOS != "windows" {
+		t.Skip("only for Windows")
+	}
+	program, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Service{goos: "windows", Program: program, run: run}
+	if s.Running() {
+		t.Error("the command takes itself for the app")
+	}
+	child := exec.Command(program, "-test.run", "^TestWindows_OwnProcess$")
+	child.Env = append(os.Environ(), "SERVICE_TEST_CHILD=1")
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- child.Wait() }()
+	if !s.Running() {
+		t.Error("the app was not found")
+	}
+	if err := s.stop(); err != nil { // must not end this process
+		t.Error(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		child.Process.Kill()
+		t.Error("the app was not ended")
+	}
+	if s.Running() {
+		t.Error("the app is still found")
 	}
 }

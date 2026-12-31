@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -218,7 +219,7 @@ func (s *Service) Running() bool {
 		_, err := s.run(nil, "launchctl", "print", s.domain()+"/"+launchLabel)
 		return err == nil
 	default:
-		out, err := s.powershell("[bool](Get-Process | Where-Object { $_.Path -eq $env:DSTASK_WEB_PROGRAM })")
+		out, err := s.powershell("[bool](" + findProgram + ")")
 		return err == nil && out == "True"
 	}
 }
@@ -288,12 +289,16 @@ $task = @{
 }
 Register-ScheduledTask @task -Force | Out-Null`
 
-	stopProgram = `$p = @(Get-Process | Where-Object { $_.Path -eq $env:DSTASK_WEB_PROGRAM })
+	// The user may run "service ..." with the installed program itself, which
+	// is not the app and must not end itself.
+	findProgram = `Get-Process | Where-Object { $_.Path -eq $env:DSTASK_WEB_PROGRAM -and $_.Id -ne $env:DSTASK_WEB_SELF }`
+
+	stopProgram = `$p = @(` + findProgram + `)
 if ($p) { $p | Stop-Process -Force; $p | Wait-Process -Timeout 10 }`
 )
 
 func (s *Service) powershell(script string) (string, error) {
-	return s.run([]string{"DSTASK_WEB_PROGRAM=" + s.Program, "DSTASK_WEB_LOG=" + s.Log},
+	return s.run([]string{"DSTASK_WEB_PROGRAM=" + s.Program, "DSTASK_WEB_LOG=" + s.Log, "DSTASK_WEB_SELF=" + strconv.Itoa(os.Getpid())},
 		"powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference = 'Stop'\n"+script)
 }
 
