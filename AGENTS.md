@@ -3,7 +3,7 @@
 Guidance for coding agents working on **dstask-web**, a Go web UI for the
 [dstask](https://github.com/naggie/dstask) CLI with a per-task radio player.
 See `README.md` for user documentation, `CONTRIBUTING.md` for contributors, `docs/plugins.md` for
-plugins and `RELEASE.md` for releases.
+plugins, `SECURITY.md` for reports of vulnerabilities and `RELEASE.md` for releases.
 
 ## Commands
 
@@ -17,9 +17,9 @@ staticcheck ./...                             # enforced in CI
 
 Run build, tests, vet and staticcheck before calling a change done. CI tests on
 Linux, macOS and Windows with Go 1.26, which also builds the releases, plus Linux
-with **Go 1.22**, the minimum version in `go.mod`: do not use newer language or
-library features. Do not build macOS binaries with Go < 1.24; they lack `LC_UUID`
-and macOS 26 refuses to start them.
+with **Go 1.25**, the minimum version in `go.mod`: do not use newer language or
+library features, and no dependencies that need a newer Go. `govulncheck ./...` shows whether
+known vulnerabilities concern the app.
 
 ## Layout
 

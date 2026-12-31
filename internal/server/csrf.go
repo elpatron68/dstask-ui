@@ -9,8 +9,8 @@ import (
 )
 
 // crossOriginProtection rejects state-changing requests that a browser sends on
-// behalf of another site (CSRF). It follows the approach of Go 1.25's
-// http.CrossOriginProtection, which is not available in Go 1.22.
+// behalf of another site (CSRF). It follows the approach of
+// http.CrossOriginProtection, and logs what it blocks.
 //
 // Requests with safe methods always pass, so GET handlers must not change state.
 func crossOriginProtection(next http.Handler) http.Handler {
