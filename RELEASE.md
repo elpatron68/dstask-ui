@@ -18,15 +18,16 @@ This document describes the release process and changelog conventions for dstask
 - Release notes are generated automatically by GitHub from commits (generate_release_notes).
 
 ## How to cut a release
-1. Ensure CI is green on `master` for the commit to be tagged (build + tests + staticcheck).
+1. Set the new version in `internal/version/version.go`, add `RELEASE_NOTES_vX.Y.Z.md`, and merge both. The update check compares this version with the latest release.
+2. Ensure CI is green on `master` for the commit to be tagged (build + tests + staticcheck).
    This includes the macOS test, which does not run for pull requests: never tag a commit without it.
    The tag run then skips the macOS test, because macOS runners are often not available. Otherwise it runs all tests.
-2. Create and push a tag:
+3. Create and push a tag:
    ```bash
    git tag -a vX.Y.Z -m "vX.Y.Z"
    git push origin vX.Y.Z
    ```
-3. The CI workflow (`CI`) builds cross-platform artifacts and creates a GitHub Release for version tags (with auto release notes).
+4. The CI workflow (`CI`) builds cross-platform artifacts and creates a GitHub Release for version tags (with auto release notes).
    - If the tag was created before workflows existed: run the manual workflow "Create Release (manual)" in GitHub Actions to generate a release retroactively.
 
 ## Coverage (optional)

@@ -20,6 +20,7 @@ import (
 	applog "github.com/elpatron68/dstask-ui/internal/log"
 	"github.com/elpatron68/dstask-ui/internal/music"
 	"github.com/elpatron68/dstask-ui/internal/ui"
+	"github.com/elpatron68/dstask-ui/internal/version"
 )
 
 type Server struct {
@@ -39,6 +40,7 @@ type Server struct {
 	loginDelay time.Duration // after a wrong password
 	// sources is nil unless UseDataDir was called
 	sources *sourceSync
+	updates updateCheck
 	// ListenAddr is the address that the app listens on
 	ListenAddr string
 }
@@ -58,6 +60,7 @@ func NewServerWithConfig(userStore auth.UserStore, cfg *config.Config) *Server {
 	s := &Server{userStore: userStore, cfg: cfg, uiCfg: cfg.UI, syncs: map[string]*syncState{}, syncDelay: syncDelay}
 	s.ListenAddr = cfg.Listen
 	s.loginDelay = time.Second
+	s.updates.url = releasesURL
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
 		panic(err) // the system has no secure random numbers
@@ -76,7 +79,9 @@ func NewServerWithConfig(userStore auth.UserStore, cfg *config.Config) *Server {
 		"projectOp":      projectOperator,
 		"listURL":        listURL,
 		"navMore":        navMore,
+		"updateInfo":     s.updateInfo,
 	})
+	template.Must(baseTpl.New("updateNotice").Parse(updateNotice))
 	template.Must(baseTpl.New("musicFields").Parse(musicFieldsTemplate))
 	s.layoutTpl = template.Must(baseTpl.Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>dstask</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
@@ -547,7 +552,7 @@ function dstaskFlash(){
     <a href="/now" target="_blank" title="Active and next tasks, for a phone or tablet">Second screen</a>
     <a href="/connect" class="{{if eq .Active "connect"}}active{{end}}">Connect phone</a>
     <a href="/help" class="{{if eq .Active "help"}}active{{end}}">Help</a>
-    <a href="/version" class="{{if eq .Active "version"}}active{{end}}">Version</a>
+    <a href="/version" class="{{if eq .Active "version"}}active{{end}}">Version{{if updateInfo.Newer}} (update){{end}}</a>
   </div></details>
   <a href="/tasks/new" class="new {{if eq .Active "new"}}active{{end}}">+ New task</a>
   <form method="post" action="/undo" style="margin:0;">
@@ -600,7 +605,7 @@ func (s *Server) routes() {
 		params.Set("limit", "20")
 		u.RawQuery = params.Encode()
 		req, _ := http.NewRequest(http.MethodGet, u.String(), nil)
-		req.Header.Set("User-Agent", "dstask-web/0.11.0")
+		req.Header.Set("User-Agent", "dstask-web/"+version.Version)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
@@ -913,6 +918,7 @@ func (s *Server) routes() {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		t := template.Must(s.layoutTpl.Clone())
 		_, _ = t.New("content").Parse(`<h1>dstask Web UI</h1><p>Signed in as: {{.User}}</p>
+{{template "updateNotice" .}}
 {{if .IsGitRepo}}
   {{if .RemoteURL}}
     <div style="margin:8px 0;">Remote: <code>{{.RemoteURL}}</code></div>
@@ -2168,8 +2174,7 @@ func (s *Server) routes() {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		t := template.Must(s.layoutTpl.Clone())
-		_, _ = t.New("content").Parse(`<h2>dstask version</h2>
-<pre style="white-space:pre-wrap;">{{.Out}}</pre>`)
+		_, _ = t.New("content").Parse(versionPage)
 		uname, _ := auth.UsernameFromRequest(r)
 		show, entries, moreURL, canMore, ret := s.footerData(r, uname)
 		_ = t.Execute(w, map[string]any{

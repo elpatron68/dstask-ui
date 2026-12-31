@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	stdlog "log"
 	"net/http"
@@ -104,6 +105,8 @@ func main() {
 			srv.RunSources()
 		}()
 	}
+
+	go srv.RunUpdateCheck(context.Background())
 
 	stdlog.Printf("dstask web UI listening on %s", listenAddr)
 	if err := http.Serve(listener, srv.Handler()); err != nil {

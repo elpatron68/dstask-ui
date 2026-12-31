@@ -39,6 +39,8 @@ type Config struct {
 	AutoSync bool `yaml:"autoSync"`
 	// DstaskAutoUpdate installs a suitable dstask at startup if it is missing or too old
 	DstaskAutoUpdate bool `yaml:"dstaskAutoUpdate"`
+	// UpdateCheck looks for new releases of this app once a day; it installs nothing
+	UpdateCheck bool `yaml:"updateCheck"`
 	// Plugins are commands that connect further sources, by name
 	Plugins map[string][]string `yaml:"plugins,omitempty"`
 }
@@ -57,6 +59,7 @@ func Default() *Config {
 		AutoSync:  true,
 
 		DstaskAutoUpdate: true,
+		UpdateCheck:      true,
 	}
 }
 
@@ -161,6 +164,13 @@ func applyEnvOverrides(cfg *Config) {
 			cfg.DstaskAutoUpdate = true
 		} else if v == "0" || strings.EqualFold(v, "false") {
 			cfg.DstaskAutoUpdate = false
+		}
+	}
+	if v := os.Getenv("DSTWEB_UPDATE_CHECK"); v != "" {
+		if v == "1" || strings.EqualFold(v, "true") {
+			cfg.UpdateCheck = true
+		} else if v == "0" || strings.EqualFold(v, "false") {
+			cfg.UpdateCheck = false
 		}
 	}
 	if v := os.Getenv("DSTWEB_GIT_AUTOSYNC"); v != "" {
