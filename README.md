@@ -306,6 +306,8 @@ go build -o bin/dstask-web ./cmd/dstask-web
 - By default only this computer can reach the app. The connection is not encrypted; for other devices use [HTTPS](#https-with-tailscale) or a network that you trust
 - dstask is started without a shell, and text that you enter is not interpreted as a command
 - [Plugins](docs/plugins.md) run with your user rights. They can only be set up with files on the computer, never in the browser
+- The music proxy only passes on audio and video streams, never web pages
+- Report security problems [privately](https://github.com/elpatron68/dstask-ui/security/advisories/new), not in a public issue
 - Imported text is treated as foreign content, and HTML is sanitized before it is shown
 - Timeouts: 5s for lists, 10s for mutating actions, 30s for sync
 - CSRF protection: state-changing requests from other sites are rejected based on `Sec-Fetch-Site`/`Origin`. Behind a reverse proxy without HTTPS, forward the original `Host` header; otherwise the browser's `Origin` does not match and requests get a 403.

@@ -315,11 +315,11 @@ document.addEventListener('mouseover', function(e){
       // best-guess Referer je nach Stream-Host
       let upstream;
       try { upstream = new URL(orig); } catch(_) {}
-      let refererStr = window.location.href;
+      let refererStr = ''; // the address of this app is nobody else's business
       if (upstream && /(^|\.)rndfnk\.com$/i.test(upstream.hostname)) {
         refererStr = 'https://www.deutschlandfunk.de/';
       }
-      url = '/music/proxy?url=' + encodeURIComponent(orig) + '&referer=' + encodeURIComponent(refererStr) + '&_ts=' + Date.now();
+      url = '/music/proxy?url=' + encodeURIComponent(orig) + (refererStr ? '&referer=' + encodeURIComponent(refererStr) : '') + '&_ts=' + Date.now();
     } catch(e) { /* ignore */ }
     current.direct = orig;
     log('set src', url);
@@ -594,7 +594,7 @@ func (s *Server) routes() {
 		params.Set("limit", "20")
 		u.RawQuery = params.Encode()
 		req, _ := http.NewRequest(http.MethodGet, u.String(), nil)
-		req.Header.Set("User-Agent", "dstask-web/0.9.0")
+		req.Header.Set("User-Agent", "dstask-web/0.9.1")
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
@@ -622,6 +622,10 @@ func (s *Server) routes() {
 
 	// Simple streaming proxy to improve compatibility (e.g., AAC/MP3/ICY/CORS)
 	s.mux.HandleFunc("/music/proxy", func(w http.ResponseWriter, r *http.Request) {
+		if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+			http.Error(w, "only for the player of this app", http.StatusForbidden)
+			return
+		}
 		// Robust extraction of the upstream URL: prefer full RawQuery tail after 'url='
 		// This handles unencoded '&' inside the upstream URL parameters (token/sid/etc.).
 		rq := r.URL.RawQuery
@@ -710,22 +714,16 @@ func (s *Server) routes() {
 		}
 		defer resp.Body.Close()
 
-		// Determine content type; fallback anhand Dateiendung
-		ct := resp.Header.Get("Content-Type")
-		if ct == "" {
-			lp := strings.ToLower(u.Path)
-			switch {
-			case strings.Contains(lp, ".aac"):
-				ct = "audio/aac"
-			case strings.Contains(lp, ".m4a") || strings.Contains(lp, ".mp4"):
-				ct = "audio/mp4"
-			default:
-				ct = "audio/mpeg"
-			}
+		ct, ok := streamType(resp.Header.Get("Content-Type"), u.Path)
+		if !ok {
+			applog.Warnf("/music/proxy refused %s: content type %q", raw, resp.Header.Get("Content-Type"))
+			http.Error(w, "this address is not an audio stream", http.StatusBadGateway)
+			return
 		}
 
 		// Response-Header setzen; Content-Length entfernen, damit Chunked-Streaming genutzt wird
 		w.Header().Set("Content-Type", ct)
+		w.Header().Set("Content-Security-Policy", "sandbox") // never run anything from there
 		if v := resp.Header.Get("Ice-Audio-Info"); v != "" {
 			w.Header().Set("Ice-Audio-Info", v)
 		}
@@ -837,14 +835,11 @@ func (s *Server) routes() {
 		show := r.URL.Query().Get("show")
 		ret := r.URL.Query().Get("return")
 		if show == "0" {
-			http.SetCookie(w, &http.Cookie{Name: "cmdlog", Value: "off", Path: "/", MaxAge: 86400 * 365})
+			http.SetCookie(w, &http.Cookie{Name: "cmdlog", Value: "off", Path: "/", MaxAge: 86400 * 365, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: auth.IsHTTPS(r)})
 		} else if show == "1" {
-			http.SetCookie(w, &http.Cookie{Name: "cmdlog", Value: "on", Path: "/", MaxAge: 86400 * 365})
+			http.SetCookie(w, &http.Cookie{Name: "cmdlog", Value: "on", Path: "/", MaxAge: 86400 * 365, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: auth.IsHTTPS(r)})
 		}
-		if ret == "" {
-			ret = "/"
-		}
-		http.Redirect(w, r, ret, http.StatusSeeOther)
+		http.Redirect(w, r, localURL(r, ret, "/"), http.StatusSeeOther)
 	})
 	s.mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -2085,7 +2080,7 @@ func (s *Server) routes() {
 			if returnTo == "" || strings.Contains(returnTo, "/tasks/"+id+"/edit") {
 				returnTo = "/open?html=1"
 			}
-			http.Redirect(w, r, returnTo, http.StatusSeeOther)
+			http.Redirect(w, r, localURL(r, returnTo, "/open?html=1"), http.StatusSeeOther)
 			return
 		}
 
@@ -2350,7 +2345,7 @@ git push -u origin master</pre>`
 			return
 		}
 		username, _ := auth.UsernameFromRequest(r)
-		applog.Infof("/sync/set-remote from %s: url=%s", username, url)
+		applog.Infof("/sync/set-remote from %s: url=%s", username, dstask.RedactURL(url))
 		if err := s.runner.GitSetRemoteOrigin(username, url); err != nil {
 			s.setFlash(w, "error", "Failed to set remote: "+stripANSI(err.Error()))
 			http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -2376,7 +2371,7 @@ git push -u origin master</pre>`
 			return
 		}
 		username, _ := auth.UsernameFromRequest(r)
-		applog.Infof("/sync/clone-remote from %s: url=%s", username, url)
+		applog.Infof("/sync/clone-remote from %s: url=%s", username, dstask.RedactURL(url))
 		if err := s.runner.GitCloneRemote(username, url); err != nil {
 			s.setFlash(w, "error", "Cloning failed: "+stripANSI(err.Error()))
 			http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -2422,6 +2417,7 @@ func (s *Server) ensureCSRFToken(w http.ResponseWriter, r *http.Request) string 
 		MaxAge:   86400 * 7, // 7 days
 		HttpOnly: true,
 		SameSite: http.SameSiteStrictMode,
+		Secure:   auth.IsHTTPS(r),
 	})
 	return token
 }
@@ -2483,7 +2479,8 @@ func (s *Server) setFlash(w http.ResponseWriter, typ, text string) {
 		value = url.QueryEscape(typ + "|" + string(runes) + "...")
 	}
 	// simple cookie, short-lived
-	http.SetCookie(w, &http.Cookie{Name: "flash", Value: value, Path: "/", MaxAge: 5})
+	// not HttpOnly: the page deletes it after showing it
+	http.SetCookie(w, &http.Cookie{Name: "flash", Value: value, Path: "/", MaxAge: 5, SameSite: http.SameSiteLaxMode})
 }
 
 // MusicToken returns the control token for the music player, if there is one.
@@ -2538,7 +2535,7 @@ func (s *Server) Handler() http.Handler {
 	protected := http.NewServeMux()
 	protected.HandleFunc("/", s.mux.ServeHTTP)
 
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return securityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/healthz" {
 			s.mux.ServeHTTP(w, r)
 			return
@@ -2551,5 +2548,5 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		s.authenticate(crossOriginProtection(protected)).ServeHTTP(w, r)
-	})
+	}))
 }

@@ -4,7 +4,6 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/elpatron68/dstask-ui/internal/auth"
@@ -41,16 +40,6 @@ input{display:block;width:100%;margin-top:4px}
   <button class="main">Log in</button>
 </form>
 </body></html>`))
-
-// isLocalURL reports whether a path leads to a page of this app. Browsers treat
-// // and /\ as the start of another host, and ignore control characters.
-func isLocalURL(path string) bool {
-	if path == "" || path[0] != '/' || len(path) > 1 && (path[1] == '/' || path[1] == '\\') {
-		return false
-	}
-	u, err := url.Parse(path) // refuses control characters
-	return err == nil && u.Scheme == "" && u.Host == "" && !strings.Contains(path, `\`)
-}
 
 // handleLogin is the login page for devices that opened the app with a QR code.
 // It is reachable without authentication.
