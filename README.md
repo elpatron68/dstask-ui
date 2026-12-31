@@ -296,7 +296,6 @@ go build -o bin/dstask-web ./cmd/dstask-web
 ## Roadmap / Next steps
 
 - Optional OIDC auth (e.g., Azure AD)
-- Microsoft To Do as a source
 - Plugins for further sources
 - Extended batch actions (add/remove tags, set priority/project/due)
 - Help page (display `usage.md` in app)
