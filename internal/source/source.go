@@ -26,6 +26,11 @@ type Item struct {
 	Created time.Time
 	Due     time.Time
 	Done    bool
+	List    string // name of the task list, shown instead of Ref
+	// ReadOnly items follow the source, but are never changed there
+	ReadOnly bool
+	// Repeats means that a later due date is a new occurrence
+	Repeats bool
 }
 
 // Provider is the connection to a service.
@@ -45,7 +50,8 @@ type Config struct {
 	ID     string `yaml:"id"`
 	Type   string `yaml:"type"`
 	Server string `yaml:"server,omitempty"`
-	Token  string `yaml:"token"`
+	User   string `yaml:"user,omitempty"` // only for types with NeedsUser
+	Token  string `yaml:"token"`          // access token or password
 	// Repos are repositories whose issues are all imported, not only those
 	// assigned to the user
 	Repos []string `yaml:"repos,omitempty"`
@@ -59,23 +65,26 @@ type Config struct {
 // Type describes a kind of source for the setup form.
 type Type struct {
 	ID, Name, ServerHint, TokenHint string
-	NeedsServer                     bool
+	NeedsServer, NeedsUser          bool
+	HasRepos                        bool // see Config.Repos
 	// Servers are well-known servers, the first one is the default
 	Servers   []string
-	TokenPath string // page of a server for creating access tokens
+	TokenPath string // page of a server for creating access tokens, if it is known
 	open      func(Config) (Provider, error)
 }
 
 // Types lists the available kinds of sources.
 var Types = []Type{
-	{ID: "github", Name: "GitHub", ServerHint: "Only for GitHub Enterprise, otherwise leave it empty.",
+	{ID: "github", Name: "GitHub", HasRepos: true, ServerHint: "Only for GitHub Enterprise, otherwise leave it empty.",
 		TokenHint: "Under \"Repository access\", select your repositories; the permission for issues is already filled in. Note the expiration date.",
 		Servers:   []string{"https://github.com"},
 		TokenPath: "/settings/personal-access-tokens/new?name=dstask-web&description=Import+issues+as+tasks&issues=write", open: newGitHub},
-	{ID: "gitea", Name: "Gitea, Forgejo or Codeberg", ServerHint: "Such as https://codeberg.org.", NeedsServer: true,
+	{ID: "gitea", Name: "Gitea, Forgejo or Codeberg", ServerHint: "Such as https://codeberg.org.", NeedsServer: true, HasRepos: true,
 		TokenHint: "Under \"Select permissions\", choose \"Read\" for repositories and \"Read and write\" for issues.",
 		Servers:   []string{"https://codeberg.org", "https://gitea.com"},
 		TokenPath: "/user/settings/applications", open: newGitea},
+	{ID: "caldav", Name: "CalDAV: OpenTodo, Nextcloud Tasks and others", ServerHint: "Such as https://cloud.example.com.", NeedsServer: true, NeedsUser: true,
+		TokenHint: "Create an app password for dstask-web. OpenTodo: Settings, Integrations, Calendars, CalDAV apps; the user name is your email address, and the owner has to switch CalDAV on there first. Nextcloud: Settings, Security.", open: newCalDAV},
 }
 
 // TypeOf returns the type of a source, or nil.
@@ -95,7 +104,10 @@ func (c Config) Open() (Provider, error) {
 		return nil, fmt.Errorf("unknown source type %q", c.Type)
 	}
 	if c.Token == "" {
-		return nil, errors.New("the access token is missing")
+		return nil, errors.New("the access token or password is missing")
+	}
+	if t.NeedsUser && c.User == "" {
+		return nil, errors.New("the user name is missing")
 	}
 	return t.open(c)
 }
@@ -114,7 +126,7 @@ func (c Config) Name() string {
 // TokenURL returns the page for creating an access token, or "".
 func (c Config) TokenURL() string {
 	t := TypeOf(c.Type)
-	if t == nil {
+	if t == nil || t.TokenPath == "" {
 		return ""
 	}
 	if c.Server == "" {
@@ -124,7 +136,15 @@ func (c Config) TokenURL() string {
 }
 
 // Key identifies the service. It is the same on all computers of the user.
-func (c Config) Key() string { return c.Type + " " + c.Server }
+func (c Config) Key() string {
+	if c.Type == "caldav" {
+		// There are several addresses that lead to the same tasks
+		if u, err := url.Parse(c.Server); err == nil {
+			return c.Type + " " + u.Scheme + "://" + u.Host
+		}
+	}
+	return c.Type + " " + c.Server
+}
 
 // TaskUUID returns the UUID of the task for an item. It is always the same, so
 // that computers with a common task repository do not import items twice.
@@ -143,7 +163,7 @@ const maxRepos = 50
 // addresses on the server.
 func (c Config) ParseRepos(text string) ([]string, error) {
 	server := c.Server
-	if t := TypeOf(c.Type); server == "" && t != nil {
+	if t := TypeOf(c.Type); server == "" && t != nil && len(t.Servers) > 0 {
 		server = t.Servers[0]
 	}
 	var repos []string

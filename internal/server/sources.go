@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -218,6 +219,9 @@ func (s *Server) sourceLink(username, uuid string) (name, link string) {
 		entries, _ := s.sources.store.Entries(username, c)
 		for id, e := range entries {
 			if c.TaskUUID(id) == uuid {
+				if u, err := url.Parse(e.URL); err == nil && c.Type == "caldav" {
+					return u.Host, e.URL // the link of a task may lead anywhere
+				}
 				return c.Name(), e.URL
 			}
 		}
@@ -302,10 +306,15 @@ func (s *Server) addSource(w http.ResponseWriter, r *http.Request, username stri
 		return
 	}
 	c := source.Config{ID: hex.EncodeToString(random), Type: t.ID, Server: server,
-		Token: strings.TrimSpace(r.PostFormValue("token")), Close: r.PostFormValue("close") != ""}
-	if c.Repos, err = c.ParseRepos(r.PostFormValue("repos")); err != nil {
-		fail(err)
-		return
+		User: strings.TrimSpace(r.PostFormValue("user")), Token: strings.TrimSpace(r.PostFormValue("token")), Close: r.PostFormValue("close") != ""}
+	if !t.NeedsUser {
+		c.User = ""
+	}
+	if t.HasRepos {
+		if c.Repos, err = c.ParseRepos(r.PostFormValue("repos")); err != nil {
+			fail(err)
+			return
+		}
 	}
 	if err := checkSource(r.Context(), c); err != nil {
 		fail(err)
@@ -373,7 +382,7 @@ func (s *Server) sourceAction(w http.ResponseWriter, r *http.Request, username, 
 		case "token":
 			c.Token = strings.TrimSpace(r.PostFormValue("token"))
 			if err = checkSource(r.Context(), c); err == nil {
-				change("The new token works.", func(old *source.Config) bool { old.Token = c.Token; return true })
+				change("The new token or password works.", func(old *source.Config) bool { old.Token = c.Token; return true })
 			}
 		case "remove":
 			change("Source removed. Its tasks are kept.", func(*source.Config) bool { return false })
@@ -393,6 +402,7 @@ func (s *Server) sourceAction(w http.ResponseWriter, r *http.Request, username, 
 
 type sourceRow struct {
 	source.Config
+	Kind   source.Type
 	Label  string
 	Status sourceStatus
 	Synced string
@@ -409,7 +419,7 @@ func (s *Server) showSources(w http.ResponseWriter, r *http.Request, username st
 	for _, c := range configs {
 		row := sourceRow{Config: c, Label: c.Type, Status: s.sources.statuses[username+"\x00"+c.ID]}
 		if t := source.TypeOf(c.Type); t != nil {
-			row.Label = t.Name
+			row.Kind, row.Label = *t, t.Name
 		}
 		if !row.Status.When.IsZero() {
 			row.Synced = row.Status.When.Format("2006-01-02 15:04")
@@ -434,6 +444,11 @@ func (s *Server) showSourcePreview(w http.ResponseWriter, r *http.Request, usern
 		c.Repos, err = c.ParseRepos(r.URL.Query().Get("repos"))
 	}
 	data["Source"], data["Repos"] = c, strings.Join(c.Repos, " ")
+	if t := source.TypeOf(c.Type); t != nil {
+		data["Kind"] = *t
+	} else {
+		data["Kind"] = source.Type{}
+	}
 	var result source.Result
 	if err == nil {
 		result, err = s.syncer(username, c).Preview(ctx)
@@ -472,7 +487,7 @@ func (s *Server) renderSources(w http.ResponseWriter, r *http.Request, username,
 }
 
 const sourcesTemplate = `<h2>Sources</h2>
-<p>Import open issues as tasks: those assigned to you, and all of the repositories that you select. They are checked every 15 minutes.</p>
+<p>Import open issues and the tasks of other apps as tasks. They are checked every 15 minutes.</p>
 {{range .Rows}}<section class="source" style="border:1px solid var(--border);border-radius:6px;padding:12px;margin:12px 0;">
 <h3 style="margin-top:0">{{.Name}}{{if ne .Name .Label}} <small>({{.Label}})</small>{{end}}{{if .Paused}} – paused{{end}}</h3>
 {{if not .Confirmed}}<div class="flash warning">Not active yet, so nothing is synced. Check the preview and activate the source there.</div>
@@ -484,24 +499,25 @@ const sourcesTemplate = `<h2>Sources</h2>
 {{if .Confirmed}}<form method="post" action="/sources/{{.ID}}/{{if .Paused}}resume{{else}}pause{{end}}"><button type="submit">{{if .Paused}}Resume{{else}}Pause{{end}}</button></form>{{end}}
 <form method="post" action="/sources/{{.ID}}/remove" onsubmit="return confirm('Remove this source? Its tasks are kept.')"><button type="submit">Remove</button></form>
 </div>
-<form method="get" action="/sources/{{.ID}}/preview" style="margin-top:8px"><label>All issues of these repositories: <input name="repos" size="40" value="{{range $i, $r := .Repos}}{{if $i}} {{end}}{{$r}}{{end}}" placeholder="owner/name, owner/name" autocomplete="off"></label> <button type="submit">Preview</button></form>
-<form method="post" action="/sources/{{.ID}}/close" style="margin-top:8px"><label><input type="checkbox" name="close" value="1" {{if .Close}}checked{{end}}> Close issues in the source when I complete their tasks</label> <button type="submit">Save</button></form>
-<details style="margin-top:8px"><summary>Replace access token</summary>
-<form method="post" action="/sources/{{.ID}}/token"><input type="password" name="token" required autocomplete="off" aria-label="New access token"> <button type="submit">Save</button></form>
+{{if .Kind.HasRepos}}<form method="get" action="/sources/{{.ID}}/preview" style="margin-top:8px"><label>All issues of these repositories: <input name="repos" size="40" value="{{range $i, $r := .Repos}}{{if $i}} {{end}}{{$r}}{{end}}" placeholder="owner/name, owner/name" autocomplete="off"></label> <button type="submit">Preview</button></form>{{end}}
+<form method="post" action="/sources/{{.ID}}/close" style="margin-top:8px"><label><input type="checkbox" name="close" value="1" {{if .Close}}checked{{end}}> When I complete a task, complete it in the source, too</label> <button type="submit">Save</button></form>
+<details style="margin-top:8px"><summary>Replace access token or password</summary>
+<form method="post" action="/sources/{{.ID}}/token"><input type="password" name="token" required autocomplete="off" aria-label="New access token or password"> <button type="submit">Save</button></form>
 <p>{{with .TokenURL}}<a href="{{.}}" target="_blank" rel="noopener noreferrer">Create a token</a>{{end}}</p></details>
 </section>{{end}}
 <h3>Add source</h3>
 <form method="post" action="/sources" id="add-source">
 <div><label>Type:<br><select name="type">{{range .Types}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label></div>
 <div><label>Server:<br><input name="server" size="40" autocomplete="off" placeholder="https://"></label></div>
-<div><label>Access token:<br><input type="password" name="token" size="40" required autocomplete="off"></label></div>
-<div><label>Also import all issues of these repositories, not only yours (optional):<br><input name="repos" size="40" autocomplete="off" placeholder="owner/name, owner/name"></label></div>
+<div data-types="{{range .Types}}{{if .NeedsUser}}{{.ID}} {{end}}{{end}}"><label>User name:<br><input name="user" size="40" autocomplete="off"></label></div>
+<div><label>Access token or app password:<br><input type="password" name="token" size="40" required autocomplete="off"></label></div>
+<div data-types="{{range .Types}}{{if .HasRepos}}{{.ID}} {{end}}{{end}}"><label>Also import all issues of these repositories, not only yours (optional):<br><input name="repos" size="40" autocomplete="off" placeholder="owner/name, owner/name"></label></div>
 {{range .Types}}{{$type := .}}<div class="source-help" data-type="{{.ID}}" data-path="{{.TokenPath}}" style="margin:8px 0;padding:8px 12px;border-left:3px solid var(--accent);background:var(--subtle)">
 <strong>{{.Name}}</strong><br>Server: {{.ServerHint}}<br>
-Create a token: {{range $i, $server := .Servers}}{{if $i}} · {{end}}<a href="{{$server}}{{$type.TokenPath}}" target="_blank" rel="noopener noreferrer">{{$server}}</a>{{end}}<span class="own" hidden> · <a target="_blank" rel="noopener noreferrer"></a></span><br>
+{{if .TokenPath}}Create a token: {{range $i, $server := .Servers}}{{if $i}} · {{end}}<a href="{{$server}}{{$type.TokenPath}}" target="_blank" rel="noopener noreferrer">{{$server}}</a>{{end}}<span class="own" hidden> · <a target="_blank" rel="noopener noreferrer"></a></span><br>{{end}}
 {{.TokenHint}}</div>{{end}}
-<p><small>The token is stored on this computer only, in <code>~/.dstask-ui/sources.yaml</code>.</small></p>
-<div><label><input type="checkbox" name="close" value="1" checked> Close issues in the source when I complete their tasks</label></div>
+<p><small>The token or password is stored on this computer only, in <code>~/.dstask-ui/sources.yaml</code>.</small></p>
+<div><label><input type="checkbox" name="close" value="1" checked> When I complete a task, complete it in the source, too (closes issues)</label></div>
 <div style="margin-top:8px"><button type="submit">Connect and show preview</button></div>
 </form>
 <script>
@@ -513,9 +529,14 @@ Create a token: {{range $i, $server := .Servers}}{{if $i}} · {{end}}<a href="{{
     if (server && !server.includes('://')) server = 'https://' + server;
     let url = null;
     try { url = new URL(server); } catch (e) {}
+    form.querySelectorAll('[data-types]').forEach(field=>{
+      field.hidden = !field.dataset.types.split(' ').includes(form.type.value);
+    });
     document.querySelectorAll('.source-help').forEach(help=>{
       help.hidden = help.dataset.type !== form.type.value;
-      const own = help.querySelector('.own'), link = own.querySelector('a');
+      const own = help.querySelector('.own');
+      if (!own) return;
+      const link = own.querySelector('a');
       const base = url && /^https?:$/.test(url.protocol) && url.hostname ? url.origin + url.pathname.replace(/\/+$/, '') : '';
       own.hidden = !base || Array.from(help.querySelectorAll('a')).some(a=>a !== link && a.textContent === base);
       if (base) { link.href = base + help.dataset.path; link.textContent = base; }
@@ -529,12 +550,12 @@ Create a token: {{range $i, $server := .Servers}}{{if $i}} · {{end}}<a href="{{
 const sourcePreviewTemplate = `<h2>Preview: {{.Source.Name}}</h2>
 {{if .Error}}<div class="flash error">{{.Error}}</div>
 <p><a href="/sources">Back</a></p>
-{{else}}<p>Issues assigned to you{{range .Source.Repos}}, and all of <strong>{{.}}</strong>{{end}}.</p>
+{{else}}<p>{{if .Kind.HasRepos}}Issues assigned to you{{range .Source.Repos}}, and all of <strong>{{.}}</strong>{{end}}.{{else}}Open tasks of all your lists.{{end}}</p>
 {{if .Groups}}<p>Nothing has been changed yet: <strong>{{.Summary}}</strong>.</p>
 {{else if .Source.Confirmed}}<p><strong>There is nothing new to import at the moment.</strong></p>
-{{else}}<p><strong>There is nothing to import at the moment.</strong> No open issue is assigned to you, or the token does not cover its repository. Activate the source anyway to import issues as soon as there are any.</p>{{end}}
+{{else}}<p><strong>There is nothing to import at the moment.</strong> {{if .Kind.HasRepos}}No open issue is assigned to you, or the token does not cover its repository. {{else}}There are no open tasks. {{end}}Activate the source anyway to import them as soon as there are any.</p>{{end}}
 {{range .Groups}}<h3>{{.Label}}</h3><ul>{{range .Titles}}<li>{{.}}</li>{{end}}{{if .More}}<li>and {{.More}} more</li>{{end}}</ul>{{end}}
-{{if .Source.Close}}<p>When you complete one of these tasks, its issue is closed about 30 seconds later. Others may see that.</p>{{end}}
+{{if .Source.Close}}<p>When you complete one of these tasks, {{if .Kind.HasRepos}}its issue is closed about 30 seconds later. Others may see that.{{else}}it is completed in the source about 30 seconds later. This does not apply to repeating tasks and read-only lists: they are only imported.{{end}}</p>{{end}}
 <div style="display:flex;gap:8px"><form method="post" action="/sources/{{.Source.ID}}/confirm"><input type="hidden" name="repos" value="{{.Repos}}"><button type="submit">{{if .Source.Confirmed}}Save and sync{{else if .Groups}}Import and activate{{else}}Activate{{end}}</button></form>
 {{if .Source.Confirmed}}<form method="get" action="/sources"><button type="submit">Cancel</button></form>
 {{else}}<form method="post" action="/sources/{{.Source.ID}}/remove"><button type="submit">Cancel</button></form>{{end}}</div>{{end}}`

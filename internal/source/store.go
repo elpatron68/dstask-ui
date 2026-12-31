@@ -18,6 +18,8 @@ type Entry struct {
 	Title string    `json:"title"`
 	Due   time.Time `json:"due"`
 	Done  bool      `json:"done"`
+	// ReadOnly is Item.ReadOnly
+	ReadOnly bool `json:"readOnly,omitempty"`
 }
 
 // Store keeps the sources of all users and what was synced on this computer.

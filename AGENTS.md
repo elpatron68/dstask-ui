@@ -41,7 +41,7 @@ and macOS 26 refuses to start them.
 | `internal/server/render.go` | Task, project and plain-text list rendering, pagination |
 | `internal/server/util.go` | Parsing dstask output, filters, sorting, due dates, Markdown |
 | `internal/dstask/` | Runs the `dstask` binary; Git remote/clone/upstream; startup checks |
-| `internal/source/` | Sync with issue trackers: providers, rules (`sync.go`), tokens and state in `~/.dstask-ui` |
+| `internal/source/` | Sync with issue trackers and CalDAV (`forge.go`, `caldav.go`, `ical.go`): providers, rules (`sync.go`), tokens and state in `~/.dstask-ui` |
 | `internal/config/` | `~/.dstask-ui/config.yaml`, `DSTWEB_*` overrides, path expansion |
 | `internal/auth/` | Basic Auth (bcrypt), signed session cookies, username in the request context |
 | `internal/music/` | Stations by task UUID in `.dstask/music-map.yaml` |
@@ -99,7 +99,7 @@ HTML, CSS and JS are Go string templates. There is no frontend build step; keep 
   `Runner.Run` must hold `Runner.Lock`, which is not reentrant. List new writing dstask commands in
   `changingCommands` (`internal/dstask/autosync.go`).
 - The UUID of an imported task is calculated from type, server and item ID (`Config.TaskUUID`). Changing that imports
-  everything twice. Sources write task files with `Runner.ChangeTaskFiles`, never with dstask arguments: their text is foreign.
+  everything twice. For CalDAV, the server is only scheme and host. Change calendar objects line by line (`todo.setDone`): other programs keep data in them. Sources write task files with `Runner.ChangeTaskFiles`, never with dstask arguments: their text is foreign.
 - A provider must return a complete list or an error, and tests must never contact a real service.
 - While music plays, pages are exchanged without a reload. Scripts inside `#page` run again each
   time: no global `let`/`const` and no listeners on `document` there.
