@@ -2,8 +2,10 @@ package server
 
 import (
 	"context"
+	"html"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -63,6 +65,17 @@ func TestUpdateCheck(t *testing.T) {
 			t.Errorf("%s does not show the update", path)
 		}
 	}
+	file := releaseFile(runtime.GOOS, runtime.GOARCH)
+	for _, installed := range []bool{false, true} {
+		s.Installed = installed
+		body := html.UnescapeString(page("/"))
+		if !strings.Contains(body, `href="`+github.URL+`/releases/download/v99.1.0/`+file+`"`) || !strings.Contains(body, file) || !strings.Contains(body, "service install</pre>") {
+			t.Errorf("installed %v: instructions missing", installed)
+		}
+		if strings.Contains(body, "End dstask-web, and start the new program") == installed {
+			t.Errorf("installed %v: wrong instructions", installed)
+		}
+	}
 	if !strings.Contains(page("/help"), "Version (update)") {
 		t.Error("the menu does not show the update")
 	}
@@ -109,5 +122,16 @@ func TestRunUpdateCheck_Stops(t *testing.T) {
 	}
 	if len(requests) != 0 {
 		t.Error("more than one request")
+	}
+}
+
+func TestReleaseFile(t *testing.T) {
+	for _, c := range [][3]string{
+		{"windows", "arm64", "dstask-web-windows-arm64.exe"}, {"linux", "amd64", "dstask-web-linux-amd64"}, {"darwin", "arm64", "dstask-web-darwin-arm64"},
+		{"linux", "386", ""}, {"freebsd", "amd64", ""},
+	} {
+		if got := releaseFile(c[0], c[1]); got != c[2] {
+			t.Errorf("%s/%s: %q", c[0], c[1], got)
+		}
 	}
 }

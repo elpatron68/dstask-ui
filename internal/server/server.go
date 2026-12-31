@@ -44,6 +44,8 @@ type Server struct {
 	drafts  draftStore
 	// ListenAddr is the address that the app listens on
 	ListenAddr string
+	// Installed tells that this program was set up with "service install"
+	Installed bool
 }
 
 const faviconSVG = `<?xml version="1.0" encoding="UTF-8"?>

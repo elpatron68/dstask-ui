@@ -205,3 +205,13 @@ func TestWindows_OwnProcess(t *testing.T) {
 		t.Error("the app is still found")
 	}
 }
+
+func TestIsCurrent(t *testing.T) {
+	own, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !(&Service{Program: own}).IsCurrent() || (&Service{Program: filepath.Join(t.TempDir(), "other")}).IsCurrent() {
+		t.Error("the installed program is not recognized")
+	}
+}

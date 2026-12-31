@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -111,10 +112,27 @@ func (s *Server) RunUpdateCheck(ctx context.Context) {
 	}
 }
 
+// releaseFile returns the name of the program in the releases, or "" if there
+// is none for the system. See the build in ci.yml.
+func releaseFile(goos, goarch string) string {
+	if goarch != "amd64" && goarch != "arm64" {
+		return ""
+	}
+	switch goos {
+	case "windows":
+		return "dstask-web-windows-" + goarch + ".exe"
+	case "linux", "darwin":
+		return "dstask-web-" + goos + "-" + goarch
+	}
+	return ""
+}
+
 // updateInfo is what the pages show about the version of the app.
 type updateInfo struct {
 	Current, Latest, URL string
 	Newer, Off, Failed   bool
+	Installed            bool
+	OS, File, Download   string // program of the new version for this computer
 	Checked              time.Time
 }
 
@@ -125,11 +143,24 @@ func (s *Server) updateInfo() updateInfo {
 	info := updateInfo{Current: version.Version, Latest: u.latest, Off: !s.cfg.UpdateCheck, Failed: u.failed, Checked: u.checked}
 	if info.Newer = newerVersion(u.latest, version.Version); info.Newer {
 		info.URL = u.url + "tag/v" + u.latest
+		info.Installed, info.OS = s.Installed, runtime.GOOS
+		if info.File = releaseFile(runtime.GOOS, runtime.GOARCH); info.File != "" {
+			info.Download = u.url + "download/v" + u.latest + "/" + info.File
+		}
 	}
 	return info
 }
 
-const updateNotice = `{{with updateInfo}}{{if .Newer}}<div style="margin:8px 0;background:var(--yellow);border:1px solid var(--yellowline);padding:8px;"><strong>dstask-web {{.Latest}} is available.</strong> You use {{.Current}}. <a href="{{.URL}}" target="_blank" rel="noopener noreferrer">Release notes and download</a></div>{{end}}{{end}}`
+const updateNotice = `{{with updateInfo}}{{if .Newer}}<div style="margin:8px 0;background:var(--yellow);border:1px solid var(--yellowline);padding:8px;"><strong>dstask-web {{.Latest}} is available.</strong> You use {{.Current}}. <a href="{{.URL}}" target="_blank" rel="noopener noreferrer">Release notes{{if not .File}} and download{{end}}</a>
+{{- if .File}}<details style="margin-top:6px;"><summary>How to update</summary><ol>
+  <li>On the computer that runs dstask-web, download <a href="{{.Download}}">{{.File}}</a>.</li>
+  <li>{{if .Installed}}Run{{else}}End dstask-web, and start the new program as usual. Or let it install itself, so that it also starts whenever you log in:{{end}}
+  {{- if eq .OS "windows"}}{{if .Installed}} in PowerShell:{{end}}<pre>&amp; "$HOME\Downloads\{{.File}}" service install</pre>
+  {{- else}}{{if .Installed}} in a terminal:{{end}}<pre>chmod +x ~/Downloads/{{.File}}
+~/Downloads/{{.File}} service install</pre>{{end}}
+  If your browser saved the file elsewhere or under another name, such as "… (1)", change the command accordingly.</li>
+  <li>{{if .Installed}}The command replaces the old version and starts the new one. {{end}}Reload this page. Your settings and tasks stay.</li>
+</ol></details>{{end}}</div>{{end}}{{end}}`
 
 const versionPage = `<h2>Version</h2>
 {{template "updateNotice" .}}

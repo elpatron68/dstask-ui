@@ -73,7 +73,7 @@ This copies the program to the usual place for programs of a single user, starts
 
 - **Password:** if `config.yaml` contains no user yet, the command takes the password from `DSTWEB_PASS` or asks for one, and saves its hash there. After that, the app no longer uses `DSTWEB_USER` and `DSTWEB_PASS`.
 - **Settings:** use `config.yaml`, see [Configuration](#configuration). Variables from your terminal do not apply here.
-- **Update:** download the new version and run it with `service install` again.
+- **Update:** download the new version and run it with `service install` again. This ends the old version, replaces it and starts the new one. The notice about a new version contains the link and the command for your computer.
 - **State:** `service status`
 - **Remove:** `service uninstall`. The program, your settings and your tasks stay.
 - **Address already in use:** end a dstask-web that still runs in a terminal first.
