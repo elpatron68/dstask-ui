@@ -123,6 +123,9 @@ func (c apiClient) do(ctx context.Context, method, path string, in, out any) err
 		if message == "" {
 			message, _ = answer.Error.(string)
 		}
+		if e, ok := answer.Error.(map[string]any); ok && message == "" { // Google
+			message, _ = e["message"].(string)
+		}
 		return &statusError{res.StatusCode, shorten(strings.Join(strings.Fields(message), " "), 200)}
 	}
 	if len(data) > maxResponse {

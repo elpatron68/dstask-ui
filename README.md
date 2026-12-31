@@ -76,7 +76,7 @@ Then open <http://localhost:8080/> and log in. Without `DSTWEB_PASS`, the passwo
 - **[Radio stations](#radio-stations)**: a station for each task, which starts and stops with it
 - **[Sync](#sync)** with a Git remote after every change, including the stations
 - **[Second screen](#second-screen)**: active and next tasks on a phone or tablet, which can install it as an app
-- **[Sources](#sources-issues-and-tasks-of-other-apps)**: import issues from GitHub, GitLab, Gitea, Forgejo and Codeberg, and tasks from CalDAV servers such as OpenTodo or Nextcloud
+- **[Sources](#sources-issues-and-tasks-of-other-apps)**: import issues from GitHub, GitLab, Gitea, Forgejo and Codeberg, and tasks from Google Tasks and CalDAV servers such as OpenTodo or Nextcloud
 - **Several users**, each with their own task repository if you [configure](#configuration) it
 - **Command log**: the footer shows the latest dstask commands
 - Dark mode, following the setting of your system
@@ -121,7 +121,7 @@ With HTTPS, a phone can install the second screen as an app and keeps the displa
 The computer must be on. If it cannot be reached, the installed app says so and reconnects by itself.
 
 ## Sources: issues and tasks of other apps
-"More" → "Sources" imports open issues from **GitHub**, **GitLab** and **Gitea, Forgejo or Codeberg**, and tasks from **CalDAV** servers such as **OpenTodo** or **Nextcloud Tasks**. By default, only issues assigned to you are imported; you can also select repositories to import all of their issues. The app checks them every 15 minutes and after you complete a task.
+"More" → "Sources" imports open issues from **GitHub**, **GitLab** and **Gitea, Forgejo or Codeberg**, and tasks from **Google Tasks** and **CalDAV** servers such as **OpenTodo** or **Nextcloud Tasks**. By default, only issues assigned to you are imported; you can also select repositories to import all of their issues. The app checks them every 15 minutes and after you complete a task.
 
 1. Create an access token. The page "Sources" links to the right place:
    - GitHub: the link opens a form with the permission already filled in. A fine-grained token needs "Issues: Read and write" for your repositories; it only covers repositories of one owner. A classic token needs the scope `repo`, or `public_repo` for public repositories only.
@@ -139,7 +139,15 @@ What is synced:
 
 Tasks from CalDAV work the same way, with the name of their list as project and the tag `caldav`. All task lists of the account are imported. Repeating tasks and tasks of read-only lists follow the source, but completing them here changes nothing there. A completed repeating task is reopened as soon as the source shows its next date. Priorities, tags, reminders and subtask relations are not imported, and they are kept in the source.
 
-Pull requests and comments are not synced, and new tasks are not created in the source. If you use several computers with a common task repository, each needs its own setup under "Sources", but issues are not imported twice. The token is stored unencrypted in `~/.dstask-ui/sources.yaml`, readable only by you, and never in the task repository. Servers must use HTTPS, except on this computer.
+**Google Tasks** needs a client of your own, because Google only lets registered programs read your tasks. This is free and has to be done once:
+
+1. Open [Google Cloud: personal mode](https://console.cloud.google.com/auth/overview/personal) with the Google account that contains your tasks. Create a new project, select "Desktop app", accept the terms and download the JSON file. This is only possible once.
+2. Enable the [Google Tasks API](https://console.cloud.google.com/apis/library/tasks.googleapis.com) for the same project.
+3. Under "Sources", select the type "Google Tasks" and the JSON file, and log in to Google. This only works in a browser on the computer that runs the app, at `http://localhost:8080`.
+
+The tasks of all lists are imported, with the name of the list as project and the tag `google`. Subtasks become tasks of their own. A client in personal mode only works for the account that created it. If you did not use the source for six months or revoked the access in your Google account, choose "Log in again". You can use the same JSON file on several computers; keep it as safe as a password.
+
+Pull requests and comments are not synced, and new tasks are not created in the source. If you use several computers with a common task repository, each needs its own setup under "Sources", but issues are not imported twice. Tokens and the Google client are stored unencrypted in `~/.dstask-ui/sources.yaml`, readable only by you, and never in the task repository. Servers must use HTTPS, except on this computer.
 
 **Self-signed certificates:** If your computer does not trust the certificate of your own server, select "Accept a self-signed certificate" when you add the source. The app then accepts exactly this certificate, for this source only, and the preview shows its fingerprint for comparison. If the server gets another certificate, the sync stops before the token is sent, until you choose "Accept the current certificate" under "Sources". The name and the expiry date must be valid in any case. If your organization has its own certificate authority, it is better to install its root certificate in the operating system; then you do not need this option.
 
@@ -260,7 +268,7 @@ go build -o bin/dstask-web ./cmd/dstask-web
 - `/now` (second screen: active and next tasks; POST start, stop, done)
 - `/connect` (QR code that opens the second screen on a phone)
 - `/manifest.webmanifest`, `/sw.js`, `/icon-*.png`, `/apple-touch-icon.png` (installable app, without login)
-- `/sources` (GET list, POST add a source), `/sources/{id}/preview` (what an import would change), `POST /sources/{id}/{action}` with action in `{confirm,sync,pause,resume,close,token,certificate,remove}`
+- `/sources` (GET list, POST add a source), `/sources/{id}/preview` (what an import would change), `POST /sources/{id}/{action}` with action in `{confirm,sync,pause,resume,close,token,login,certificate,remove}`
 - `/login`, `/logout` (session cookie for 30 days, as alternative to Basic Auth)
 - `/sync` (GET info, POST run), `POST /sync/clone-remote` (clone a remote repository into a new or empty `.dstask`), `POST /sync/set-remote` (set `origin` of an existing repository)
 - `/version`
@@ -288,7 +296,7 @@ go build -o bin/dstask-web ./cmd/dstask-web
 ## Roadmap / Next steps
 
 - Optional OIDC auth (e.g., Azure AD)
-- Google Tasks and Microsoft To Do as sources
+- Microsoft To Do as a source
 - Plugins for further sources
 - Extended batch actions (add/remove tags, set priority/project/due)
 - Help page (display `usage.md` in app)
