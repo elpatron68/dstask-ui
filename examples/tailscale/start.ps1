@@ -4,7 +4,7 @@
 # Run it in its own process, so that the variables below do not stay in your PowerShell window:
 #   powershell -ExecutionPolicy Bypass -File .\start.ps1
 param(
-    [string]$Bin = "$HOME\Downloads\dstask-web.exe", # path of the program
+    [string]$Bin = "$env:LOCALAPPDATA\Programs\dstask-web\dstask-web.exe", # path of the program
     [int]$Port = 8080,                               # local port of the app
     [int]$HttpsPort = 443                            # port of the HTTPS address; another one such as 8443 if 443 is in use
 )
