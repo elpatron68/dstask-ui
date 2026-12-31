@@ -139,6 +139,8 @@ What is synced:
 
 Tasks from CalDAV work the same way, with the name of their list as project and the tag `caldav`. All task lists of the account are imported. Repeating tasks and tasks of read-only lists follow the source, but completing them here changes nothing there. A completed repeating task is reopened as soon as the source shows its next date. Priorities, tags, reminders and subtask relations are not imported, and they are kept in the source.
 
+**Other services:** [plugins](docs/plugins.md) connect further services. A plugin is a program that you install yourself; the repository contains an example for todo.txt files. Only install plugins that you trust.
+
 **Google Tasks** needs a client of your own, because Google only lets registered programs read your tasks. This is free and has to be done once:
 
 1. Open [Google Cloud: personal mode](https://console.cloud.google.com/auth/overview/personal) with the Google account that contains your tasks. Create a new project, select "Desktop app", accept the terms and download the JSON file. This is only possible once.
@@ -166,6 +168,8 @@ repos:                          # task repository of each user, default: ~/.dsta
   alice: "~/.dstask"
 logging:
   level: "info"                 # debug | info | warn | error
+# plugins:                      # further sources, see docs/plugins.md
+#   todotxt: ["python3", "~/plugins/todotxt.py"]
 ui:
   showCommandLog: true          # show the command footer
   commandLogMax: 200            # number of commands to keep per user
@@ -189,7 +193,7 @@ With several users, enter a repository for each of them. Users without an entry 
 
 **Paths in `repos`** may lead to a `.dstask` directory or to the directory that contains it. `~` is your home directory, and environment variables such as `$HOME` are replaced, on Windows also `%USERPROFILE%`. In double quotes, YAML needs two backslashes: `"C:\\Users\\alice\\.dstask"`.
 
-**Other files in `~/.dstask-ui`:** `sources.yaml` contains the tokens and passwords of your sources, `sources-state.json` their latest state, `session.key` keeps devices logged in, and `bin` contains dstask if the app has installed it. Do not share this directory. Radio stations are in the task repository (`.dstask/music-map.yaml`).
+**Other files in `~/.dstask-ui`:** `sources.yaml` contains the tokens and passwords of your sources, `sources-state.json` their latest state, `session.key` keeps devices logged in, `bin` contains dstask if the app has installed it, and `plugins` your [plugins](docs/plugins.md). Do not share this directory. Radio stations are in the task repository (`.dstask/music-map.yaml`).
 
 ### Generate a bcrypt hash
 
@@ -268,7 +272,7 @@ go build -o bin/dstask-web ./cmd/dstask-web
 - `/now` (second screen: active and next tasks; POST start, stop, done)
 - `/connect` (QR code that opens the second screen on a phone)
 - `/manifest.webmanifest`, `/sw.js`, `/icon-*.png`, `/apple-touch-icon.png` (installable app, without login)
-- `/sources` (GET list, POST add a source), `/sources/{id}/preview` (what an import would change), `POST /sources/{id}/{action}` with action in `{confirm,sync,pause,resume,close,token,login,certificate,remove}`
+- `/sources` (GET list, POST add a source), `/sources/{id}/preview` (what an import would change), `POST /sources/{id}/{action}` with action in `{confirm,sync,pause,resume,close,token,login,fields,certificate,remove}`
 - `/login`, `/logout` (session cookie for 30 days, as alternative to Basic Auth)
 - `/sync` (GET info, POST run), `POST /sync/clone-remote` (clone a remote repository into a new or empty `.dstask`), `POST /sync/set-remote` (set `origin` of an existing repository)
 - `/version`
@@ -296,7 +300,6 @@ go build -o bin/dstask-web ./cmd/dstask-web
 ## Roadmap / Next steps
 
 - Optional OIDC auth (e.g., Azure AD)
-- Plugins for further sources
 - Extended batch actions (add/remove tags, set priority/project/due)
 - Help page (display `usage.md` in app)
 

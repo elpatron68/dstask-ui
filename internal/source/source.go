@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -55,6 +56,8 @@ type Config struct {
 	// Client is registered by the user, for types with a login page
 	ClientID     string `yaml:"clientId,omitempty"`
 	ClientSecret string `yaml:"clientSecret,omitempty"`
+	// Fields are the settings of a plugin
+	Fields map[string]string `yaml:"fields,omitempty"`
 	// Certificate is the certificate of the server (PEM), if the user accepted
 	// one that the computer does not trust
 	Certificate string `yaml:"certificate,omitempty"`
@@ -78,7 +81,11 @@ type Type struct {
 	TokenPath string // page of a server for creating access tokens, if it is known
 	Steps     []Step // to register a client, for types with a login page
 	login     func() *oauth
-	open      func(Config) (Provider, error)
+	// Only for plugins
+	Fields   []Field
+	HelpURL  string
+	ReadOnly bool // completed tasks cannot be reported
+	open     func(Config) (Provider, error)
 }
 
 // Step is an instruction with a link.
@@ -107,11 +114,29 @@ var Types = []Type{
 	}},
 }
 
+// IsPlugin reports whether the type belongs to a plugin.
+func (t Type) IsPlugin() bool { return strings.HasPrefix(t.ID, pluginPrefix) }
+
+// HasSettings reports whether a plugin has fields that can be changed later.
+func (t Type) HasSettings() bool {
+	return slices.ContainsFunc(t.Fields, func(f Field) bool { return !f.Key })
+}
+
+// UsesToken reports whether the user enters a server and a token.
+func (t Type) UsesToken() bool { return !t.HasLogin() && !t.IsPlugin() }
+
 // TypeOf returns the type of a source, or nil.
 func TypeOf(id string) *Type {
 	for i := range Types {
 		if Types[i].ID == id {
 			return &Types[i]
+		}
+	}
+	pluginsMu.RLock()
+	defer pluginsMu.RUnlock()
+	for _, t := range plugins {
+		if t.ID == id {
+			return &t
 		}
 	}
 	return nil
@@ -121,7 +146,13 @@ func TypeOf(id string) *Type {
 func (c Config) Open() (Provider, error) {
 	t := TypeOf(c.Type)
 	if t == nil {
+		if name, ok := strings.CutPrefix(c.Type, pluginPrefix); ok {
+			return nil, fmt.Errorf("the plugin %q is not available, see the log of the app", name)
+		}
 		return nil, fmt.Errorf("unknown source type %q", c.Type)
+	}
+	if t.IsPlugin() {
+		return t.open(c)
 	}
 	if c.Token == "" {
 		return nil, errors.New("the access token or password is missing")
@@ -140,8 +171,11 @@ func (c Config) Name() string {
 	if t := TypeOf(c.Type); t != nil {
 		return t.Name
 	}
-	return c.Type
+	return c.Tag()
 }
+
+// Tag returns the tag of imported tasks.
+func (c Config) Tag() string { return strings.TrimPrefix(c.Type, pluginPrefix) }
 
 // TokenURL returns the page for creating an access token, or "".
 func (c Config) TokenURL() string {
@@ -163,7 +197,7 @@ func (c Config) Key() string {
 			return c.Type + " " + u.Scheme + "://" + u.Host
 		}
 	}
-	if c.Type == "google" {
+	if c.Type == "google" || strings.HasPrefix(c.Type, pluginPrefix) {
 		return c.Type + " " + c.User
 	}
 	return c.Type + " " + c.Server

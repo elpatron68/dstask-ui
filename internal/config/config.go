@@ -39,6 +39,8 @@ type Config struct {
 	AutoSync bool `yaml:"autoSync"`
 	// DstaskAutoUpdate installs a suitable dstask at startup if it is missing or too old
 	DstaskAutoUpdate bool `yaml:"dstaskAutoUpdate"`
+	// Plugins are commands that connect further sources, by name
+	Plugins map[string][]string `yaml:"plugins,omitempty"`
 }
 
 // DefaultListen makes the app reachable from this computer only.
@@ -102,7 +104,21 @@ func Load(path string) (*Config, error) {
 		return nil, err
 	}
 	applyEnvOverrides(cfg)
+	for _, command := range cfg.Plugins {
+		for i := range command {
+			command[i] = expandCommand(command[i])
+		}
+	}
 	return cfg, nil
+}
+
+// expandCommand expands the home directory in a part of a command. Variables
+// are not replaced, because arguments may contain $ or %.
+func expandCommand(arg string) string {
+	if arg == "~" || strings.HasPrefix(arg, "~/") || strings.HasPrefix(arg, `~\`) {
+		return expandUserPath(arg)
+	}
+	return arg
 }
 
 func writeDefaultConfigFile(path string, cfg *Config) error {

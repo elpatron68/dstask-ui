@@ -102,6 +102,7 @@ HTML, CSS and JS are Go string templates. There is no frontend build step; keep 
 - The UUID of an imported task is calculated from type, server and item ID (`Config.TaskUUID`). Changing that imports
   everything twice. For CalDAV, the server is only scheme and host. Change calendar objects line by line (`todo.setDone`): other programs keep data in them. Sources write task files with `Runner.ChangeTaskFiles`, never with dstask arguments: their text is foreign.
 - Never use `InsecureSkipVerify`. An accepted certificate is stored in the source (`certificate.go`), and providers get their HTTP client from `Config.client`.
+- Plugins (`plugin.go`, `docs/plugins.md`) are only defined by files on the computer, never by the web interface. Changes of the protocol must keep existing plugins working.
 - A provider must return a complete list or an error, and tests must never contact a real service.
 - While music plays, pages are exchanged without a reload. Scripts inside `#page` run again each
   time: no global `let`/`const` and no listeners on `document` there.

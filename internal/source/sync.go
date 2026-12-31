@@ -220,7 +220,7 @@ func (s *Syncer) apply(files *dstask.TaskFiles, id string, it Item, entries map[
 		if preview {
 			return nil
 		}
-		t := dstask.NewTask{UUID: uuid, Summary: it.Title, Notes: it.notes(), Tags: []string{s.Config.Type},
+		t := dstask.NewTask{UUID: uuid, Summary: it.Title, Notes: it.notes(), Tags: []string{s.Config.Tag()},
 			Project: it.Project, Created: it.Created, Due: it.Due}
 		if err := files.Create(t); err != nil {
 			return err
