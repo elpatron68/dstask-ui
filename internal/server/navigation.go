@@ -10,6 +10,9 @@ package server
 const navigationScript = `
 (function(){
   let pending = null;
+  // The page that is shown, to recognize links to a section of it
+  const address = ()=> location.pathname + location.search;
+  let shown = address();
   const playing = ()=> window.dstaskMusic.isPlaying();
 
   function show(page){
@@ -54,9 +57,13 @@ const navigationScript = `
       if (body) showError(text.trim() || 'Error ' + res.status); else location.assign(url);
       return;
     }
-    if (push) history[res.url === location.href ? 'replaceState' : 'pushState'](null, '', res.url);
+    // The address of the answer never contains the section
+    const target = res.redirected ? res.url : res.url + new URL(url, location.href).hash;
+    if (push) history[target === location.href ? 'replaceState' : 'pushState'](null, '', target);
+    shown = address();
     show(document.adoptNode(page));
-    if (push) window.scrollTo(0, 0);
+    const section = location.hash && document.getElementById(location.hash.slice(1));
+    if (section) section.scrollIntoView(); else if (push) window.scrollTo(0, 0);
   }
 
   document.addEventListener('click', e=>{
@@ -82,6 +89,7 @@ const navigationScript = `
   });
 
   window.addEventListener('popstate', ()=>{
+    if (address() === shown) return; // only another section of the same page
     if (playing()) load(location.href, undefined, false); else location.reload();
   });
 })();
