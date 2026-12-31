@@ -61,6 +61,16 @@ func newFakeForge(t *testing.T) *fakeForge {
 			_ = json.NewEncoder(w).Encode(list)
 			return
 		}
+		if r.URL.Path == "/api/v1/repos/me/Proj/issues" {
+			list := []any{}
+			for n, i := range f.issues {
+				if i.State == "open" && r.URL.Query().Get("page") == "1" {
+					list = append(list, out(n, i))
+				}
+			}
+			_ = json.NewEncoder(w).Encode(list)
+			return
+		}
 		var n int
 		_, _ = fmt.Sscanf(r.URL.Path, "/api/v1/repos/me/Proj/issues/%d", &n)
 		i := f.issues[n]
@@ -336,6 +346,21 @@ func TestDstask_Sources(t *testing.T) {
 	if strings.Contains(page, fakeToken) || strings.Contains(string(grep), fakeToken) || !strings.Contains(page, "Latest sync") {
 		t.Errorf("token visible or status missing: %s", regexp.MustCompile(`(?s)<h2>Sources.*?</section>`).FindString(page))
 	}
+
+	// All issues of a repository, only after the preview is confirmed
+	preview = getAsAdmin(s.Handler(), "/sources/"+id+"/preview?repos=me/Proj").Body.String()
+	sync()
+	check(4, "", "")
+	if !strings.Contains(preview, "Not mine") || !strings.Contains(preview, `name="repos" value="me/Proj"`) {
+		t.Errorf("preview of a repository: %s", preview)
+	}
+	if bad := getAsAdmin(s.Handler(), "/sources/"+id+"/preview?repos=nonsense").Body.String(); !strings.Contains(bad, "is not a repository") || strings.Contains(bad, "/confirm") {
+		t.Error("invalid repository accepted")
+	}
+	post("/sources/"+id+"/confirm", url.Values{"repos": {"me/Proj"}})
+	check(4, "pending", "Not mine")
+	post("/sources/"+id+"/confirm", url.Values{"repos": {""}})
+	check(4, "pending", "Not mine")
 
 	post("/sources/"+id+"/remove", nil)
 	check(5, "pending", "Fifth")

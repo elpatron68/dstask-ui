@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Item is an entry of a service, such as an issue.
@@ -45,6 +46,9 @@ type Config struct {
 	Type   string `yaml:"type"`
 	Server string `yaml:"server,omitempty"`
 	Token  string `yaml:"token"`
+	// Repos are repositories whose issues are all imported, not only those
+	// assigned to the user
+	Repos []string `yaml:"repos,omitempty"`
 	// Close reports completed and reopened tasks to the source
 	Close bool `yaml:"close"`
 	// Confirmed is set when the user has seen the preview of the first import
@@ -129,6 +133,36 @@ func (c Config) TaskUUID(itemID string) string {
 	h[6] = h[6]&0x0f | 0x50 // version 5
 	h[8] = h[8]&0x3f | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", h[0:4], h[4:6], h[6:8], h[8:10], h[10:16])
+}
+
+var repoName = regexp.MustCompile(`^[\w-][\w.-]*/[\w.-]+$`)
+
+const maxRepos = 50
+
+// ParseRepos returns the repositories in a text, which may also contain their
+// addresses on the server.
+func (c Config) ParseRepos(text string) ([]string, error) {
+	server := c.Server
+	if t := TypeOf(c.Type); server == "" && t != nil {
+		server = t.Servers[0]
+	}
+	var repos []string
+	seen := map[string]bool{}
+	for _, repo := range strings.FieldsFunc(text, func(r rune) bool { return r == ',' || r == ';' || unicode.IsSpace(r) }) {
+		name := strings.TrimPrefix(repo, server+"/")
+		name = strings.TrimSuffix(strings.TrimSuffix(strings.TrimRight(name, "/"), "/issues"), ".git")
+		if !repoName.MatchString(name) || strings.HasSuffix(name, "/.") || strings.HasSuffix(name, "/..") {
+			return nil, fmt.Errorf("%q is not a repository, please enter it as owner/name", shorten(repo, 100))
+		}
+		if key := strings.ToLower(name); !seen[key] {
+			seen[key] = true
+			repos = append(repos, name)
+		}
+	}
+	if len(repos) > maxRepos {
+		return nil, fmt.Errorf("please enter at most %d repositories", maxRepos)
+	}
+	return repos, nil
 }
 
 // NormalizeServer checks the address of a server and returns it in the form

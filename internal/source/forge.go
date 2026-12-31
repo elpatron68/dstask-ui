@@ -15,7 +15,9 @@ import (
 // are nearly the same.
 type forge struct {
 	api      apiClient
-	listPath string // open issues assigned to the user, without the page number
+	repos    []string
+	assigned string // path of the open issues assigned to the user
+	open     string // query for the open issues of a repository
 	closed   map[string]string
 }
 
@@ -27,7 +29,9 @@ func newGitHub(c Config) (Provider, error) {
 	return &forge{
 		api: apiClient{base: base, header: map[string]string{
 			"Authorization": "Bearer " + c.Token, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}},
-		listPath: "/issues?filter=assigned&state=open&per_page=100",
+		repos:    c.Repos,
+		assigned: "/issues?filter=assigned&state=open&per_page=100",
+		open:     "?state=open&per_page=100",
 		closed:   map[string]string{"state": "closed", "state_reason": "completed"},
 	}, nil
 }
@@ -38,7 +42,9 @@ func newGitea(c Config) (Provider, error) {
 	}
 	return &forge{
 		api:      apiClient{base: c.Server + "/api/v1", header: map[string]string{"Authorization": "token " + c.Token}},
-		listPath: "/repos/issues/search?assigned=true&type=issues&state=open&limit=50",
+		repos:    c.Repos,
+		assigned: "/repos/issues/search?assigned=true&type=issues&state=open&limit=50",
+		open:     "?type=issues&state=open&limit=50",
 		closed:   map[string]string{"state": "closed"},
 	}, nil
 }
@@ -79,38 +85,73 @@ func (i forgeIssue) item(repo string) (Item, error) {
 func (f *forge) List(ctx context.Context) ([]Item, error) {
 	var items []Item
 	seen := map[string]bool{}
+	add := func(it Item) {
+		// The pages shift if an issue is created meanwhile, and an issue of a
+		// selected repository may also be assigned to the user
+		if !seen[it.ID] {
+			seen[it.ID] = true
+			items = append(items, it)
+		}
+	}
+	if err := f.list(ctx, f.assigned, "", add); err != nil {
+		return nil, err
+	}
+	for _, repo := range f.repos {
+		path, err := repoPath(repo)
+		if err == nil {
+			err = f.list(ctx, path+"/issues"+f.open, repo, add)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", repo, err)
+		}
+	}
+	return items, nil
+}
+
+// list calls add for all issues of a list. repo is the repository, unless the
+// issues contain it.
+func (f *forge) list(ctx context.Context, path, repo string, add func(Item)) error {
 	for page := 1; page <= maxPages; page++ {
 		var issues []forgeIssue
-		if err := f.api.do(ctx, http.MethodGet, f.listPath+"&page="+strconv.Itoa(page), nil, &issues); err != nil {
-			return nil, err
+		if err := f.api.do(ctx, http.MethodGet, path+"&page="+strconv.Itoa(page), nil, &issues); err != nil {
+			return err
 		}
 		if len(issues) == 0 {
-			return items, nil
+			return nil
 		}
 		for _, i := range issues {
 			if i.PullRequest != nil {
 				continue // GitHub lists them as issues, too
 			}
-			it, err := i.item(i.Repository.FullName)
+			name := repo
+			if name == "" {
+				name = i.Repository.FullName
+			}
+			it, err := i.item(name)
 			if err != nil {
-				return nil, err
+				return err
 			}
-			if !seen[it.ID] { // the pages shift if an issue is created meanwhile
-				seen[it.ID] = true
-				items = append(items, it)
-			}
+			add(it)
 		}
 	}
-	return nil, errors.New("there are too many open issues")
+	return errors.New("there are too many open issues")
+}
+
+func repoPath(repo string) (string, error) {
+	owner, name, ok := strings.Cut(repo, "/")
+	if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
+		return "", fmt.Errorf("invalid repository %q", repo)
+	}
+	return "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name), nil
 }
 
 func issuePath(ref string) (repo, path string, err error) {
 	repo, number, _ := strings.Cut(ref, "#")
-	owner, name, ok := strings.Cut(repo, "/")
-	if _, e := strconv.ParseInt(number, 10, 64); e != nil || !ok || owner == "" || name == "" {
+	path, err = repoPath(repo)
+	if _, e := strconv.ParseInt(number, 10, 64); e != nil || err != nil {
 		return "", "", fmt.Errorf("invalid issue %q", ref)
 	}
-	return repo, "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name) + "/issues/" + number, nil
+	return repo, path + "/issues/" + number, nil
 }
 
 func (f *forge) Get(ctx context.Context, known []Item) ([]Item, error) {

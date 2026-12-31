@@ -128,6 +128,12 @@ func TestForge(t *testing.T) {
 					default:
 						fmt.Fprint(w, `[]`)
 					}
+				case strings.HasPrefix(r.URL.Path, prefix+"/repos/me/All/issues") && r.URL.Query().Get("state") == "open":
+					if page == "1" { // without repository, like GitHub
+						fmt.Fprintf(w, `[%s,{"id":7,"number":70,"title":"Unassigned","state":"open"},{"id":8,"number":8,"state":"open","pull_request":{}}]`, issue(1, "open"))
+					} else {
+						fmt.Fprint(w, `[]`)
+					}
 				case r.Method == http.MethodPatch && r.URL.Path == prefix+"/repos/me/Repo/issues/1":
 					var change map[string]string
 					_ = json.NewDecoder(r.Body).Decode(&change)
@@ -167,6 +173,14 @@ func TestForge(t *testing.T) {
 			if err := p.SetDone(ctx, Item{Ref: "../../x#1"}, true); err == nil {
 				t.Error("invalid reference accepted")
 			}
+			p, _ = Config{Type: typ, Server: srv.URL, Token: "tok", Repos: []string{"me/All"}}.Open()
+			if items, err := p.List(ctx); err != nil || len(items) != 3 || items[2].Ref != "me/All#70" || items[2].Project != "All" {
+				t.Errorf("repository: %+v %v", items, err)
+			}
+			p, _ = Config{Type: typ, Server: srv.URL, Token: "tok", Repos: []string{"me/Missing"}}.Open()
+			if items, err := p.List(ctx); err == nil || items != nil || !strings.Contains(err.Error(), "me/Missing") {
+				t.Errorf("missing repository: %v %v", items, err)
+			}
 			for _, code := range []int{401, 403, 429, 500} {
 				fail = code
 				if items, err := p.List(ctx); err == nil || items != nil || !strings.Contains(err.Error(), "sorry") || strings.Contains(err.Error(), "tok ") {
@@ -181,5 +195,21 @@ func TestForge(t *testing.T) {
 	p, _ := Config{Type: "gitea", Server: srv.URL, Token: "tok"}.Open()
 	if _, err := p.List(context.Background()); err == nil {
 		t.Error("HTML accepted")
+	}
+}
+
+func TestParseRepos(t *testing.T) {
+	c := Config{Type: "github"}
+	got, err := c.ParseRepos(" a/b, https://github.com/c/d.e/issues\nA/B;https://github.com/f/g.git ")
+	if err != nil || strings.Join(got, " ") != "a/b c/d.e f/g" {
+		t.Errorf("%v %v", got, err)
+	}
+	for _, text := range []string{"a", "a/b/c", "../x", "a/..", "a/b?x=1", "https://evil.example/a/b", "a/b#1", strings.Repeat("x", 9) + "/"} {
+		if got, err := c.ParseRepos(text); err == nil {
+			t.Errorf("%q accepted: %v", text, got)
+		}
+	}
+	if got, err := c.ParseRepos(""); err != nil || got != nil {
+		t.Errorf("empty: %v %v", got, err)
 	}
 }

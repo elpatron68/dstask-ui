@@ -295,6 +295,10 @@ func (s *Server) addSource(w http.ResponseWriter, r *http.Request, username stri
 	}
 	c := source.Config{ID: hex.EncodeToString(random), Type: t.ID, Server: server,
 		Token: strings.TrimSpace(r.PostFormValue("token")), Close: r.PostFormValue("close") != ""}
+	if c.Repos, err = c.ParseRepos(r.PostFormValue("repos")); err != nil {
+		fail(err)
+		return
+	}
 	if err := checkSource(r.Context(), c); err != nil {
 		fail(err)
 		return
@@ -335,8 +339,14 @@ func (s *Server) sourceAction(w http.ResponseWriter, r *http.Request, username, 
 	if err == nil {
 		switch action {
 		case "confirm":
-			change("", func(c *source.Config) bool { c.Confirmed = true; return true })
-			if err == nil {
+			var repos []string
+			if repos, err = c.ParseRepos(r.PostFormValue("repos")); err != nil {
+				break
+			}
+			change("", func(c *source.Config) bool { c.Confirmed, c.Repos = true, repos; return true })
+			if c.Paused {
+				message = "Saved. The source is paused."
+			} else if err == nil {
 				message, err = s.syncSource(username, id)
 			}
 		case "sync":
@@ -410,8 +420,17 @@ func (s *Server) showSourcePreview(w http.ResponseWriter, r *http.Request, usern
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
 	defer cancel()
-	data := map[string]any{"Source": c}
-	if result, err := s.syncer(username, c).Preview(ctx); err != nil {
+	data := map[string]any{}
+	// Another selection of repositories is only saved with the confirmation
+	if r.URL.Query().Has("repos") {
+		c.Repos, err = c.ParseRepos(r.URL.Query().Get("repos"))
+	}
+	data["Source"], data["Repos"] = c, strings.Join(c.Repos, " ")
+	var result source.Result
+	if err == nil {
+		result, err = s.syncer(username, c).Preview(ctx)
+	}
+	if err != nil {
 		data["Error"] = err.Error()
 	} else {
 		data["Summary"] = describeResult(result, true)
@@ -445,7 +464,7 @@ func (s *Server) renderSources(w http.ResponseWriter, r *http.Request, username,
 }
 
 const sourcesTemplate = `<h2>Sources</h2>
-<p>Import issues that are assigned to you as tasks. They are checked every 15 minutes.</p>
+<p>Import open issues as tasks: those assigned to you, and all of the repositories that you select. They are checked every 15 minutes.</p>
 {{range .Rows}}<section class="source" style="border:1px solid var(--border);border-radius:6px;padding:12px;margin:12px 0;">
 <h3 style="margin-top:0">{{.Name}}{{if ne .Name .Label}} <small>({{.Label}})</small>{{end}}{{if .Paused}} – paused{{end}}</h3>
 {{if not .Confirmed}}<div class="flash warning">Not active yet, so nothing is synced. Check the preview and activate the source there.</div>
@@ -457,6 +476,7 @@ const sourcesTemplate = `<h2>Sources</h2>
 {{if .Confirmed}}<form method="post" action="/sources/{{.ID}}/{{if .Paused}}resume{{else}}pause{{end}}"><button type="submit">{{if .Paused}}Resume{{else}}Pause{{end}}</button></form>{{end}}
 <form method="post" action="/sources/{{.ID}}/remove" onsubmit="return confirm('Remove this source? Its tasks are kept.')"><button type="submit">Remove</button></form>
 </div>
+<form method="get" action="/sources/{{.ID}}/preview" style="margin-top:8px"><label>All issues of these repositories: <input name="repos" size="40" value="{{range $i, $r := .Repos}}{{if $i}} {{end}}{{$r}}{{end}}" placeholder="owner/name, owner/name" autocomplete="off"></label> <button type="submit">Preview</button></form>
 <form method="post" action="/sources/{{.ID}}/close" style="margin-top:8px"><label><input type="checkbox" name="close" value="1" {{if .Close}}checked{{end}}> Close issues in the source when I complete their tasks</label> <button type="submit">Save</button></form>
 <details style="margin-top:8px"><summary>Replace access token</summary>
 <form method="post" action="/sources/{{.ID}}/token"><input type="password" name="token" required autocomplete="off" aria-label="New access token"> <button type="submit">Save</button></form>
@@ -467,6 +487,7 @@ const sourcesTemplate = `<h2>Sources</h2>
 <div><label>Type:<br><select name="type">{{range .Types}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label></div>
 <div><label>Server:<br><input name="server" size="40" autocomplete="off" placeholder="https://"></label></div>
 <div><label>Access token:<br><input type="password" name="token" size="40" required autocomplete="off"></label></div>
+<div><label>Also import all issues of these repositories, not only yours (optional):<br><input name="repos" size="40" autocomplete="off" placeholder="owner/name, owner/name"></label></div>
 {{range .Types}}{{$type := .}}<div class="source-help" data-type="{{.ID}}" data-path="{{.TokenPath}}" style="margin:8px 0;padding:8px 12px;border-left:3px solid var(--accent);background:var(--subtle)">
 <strong>{{.Name}}</strong><br>Server: {{.ServerHint}}<br>
 Create a token: {{range $i, $server := .Servers}}{{if $i}} · {{end}}<a href="{{$server}}{{$type.TokenPath}}" target="_blank" rel="noopener noreferrer">{{$server}}</a>{{end}}<span class="own" hidden> · <a target="_blank" rel="noopener noreferrer"></a></span><br>
@@ -499,10 +520,13 @@ Create a token: {{range $i, $server := .Servers}}{{if $i}} · {{end}}<a href="{{
 
 const sourcePreviewTemplate = `<h2>Preview: {{.Source.Name}}</h2>
 {{if .Error}}<div class="flash error">{{.Error}}</div>
-<p><a href="/sources/{{.Source.ID}}/preview">Try again</a> · <a href="/sources">Back</a></p>
-{{else}}{{if .Groups}}<p>Nothing has been changed yet: <strong>{{.Summary}}</strong>.</p>
-{{else}}<p><strong>There is nothing to import at the moment</strong>, because no open issue is assigned to you, or the token does not cover its repository. Activate the source anyway to import issues as soon as they are assigned to you.</p>{{end}}
+<p><a href="/sources">Back</a></p>
+{{else}}<p>Issues assigned to you{{range .Source.Repos}}, and all of <strong>{{.}}</strong>{{end}}.</p>
+{{if .Groups}}<p>Nothing has been changed yet: <strong>{{.Summary}}</strong>.</p>
+{{else if .Source.Confirmed}}<p><strong>There is nothing new to import at the moment.</strong></p>
+{{else}}<p><strong>There is nothing to import at the moment.</strong> No open issue is assigned to you, or the token does not cover its repository. Activate the source anyway to import issues as soon as there are any.</p>{{end}}
 {{range .Groups}}<h3>{{.Label}}</h3><ul>{{range .Titles}}<li>{{.}}</li>{{end}}{{if .More}}<li>and {{.More}} more</li>{{end}}</ul>{{end}}
 {{if .Source.Close}}<p>When you complete one of these tasks, its issue is closed about 30 seconds later. Others may see that.</p>{{end}}
-<div style="display:flex;gap:8px"><form method="post" action="/sources/{{.Source.ID}}/confirm"><button type="submit">{{if .Groups}}Import and activate{{else}}Activate{{end}}</button></form>
-<form method="post" action="/sources/{{.Source.ID}}/remove"><button type="submit">Cancel</button></form></div>{{end}}`
+<div style="display:flex;gap:8px"><form method="post" action="/sources/{{.Source.ID}}/confirm"><input type="hidden" name="repos" value="{{.Repos}}"><button type="submit">{{if .Source.Confirmed}}Save and sync{{else if .Groups}}Import and activate{{else}}Activate{{end}}</button></form>
+{{if .Source.Confirmed}}<form method="get" action="/sources"><button type="submit">Cancel</button></form>
+{{else}}<form method="post" action="/sources/{{.Source.ID}}/remove"><button type="submit">Cancel</button></form>{{end}}</div>{{end}}`
