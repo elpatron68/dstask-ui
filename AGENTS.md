@@ -34,6 +34,7 @@ known vulnerabilities concern the app.
 | `internal/server/batch.go` | Actions and changes for several selected tasks |
 | `internal/server/help.go` | Help page; its filter examples are tested with dstask |
 | `internal/server/messages.go` | Texts of the messages after actions |
+| `internal/server/drafts.go` | Input of task and template forms after an error, in memory only |
 | `internal/service/`, `cmd/dstask-web/service.go` | `dstask-web service`: automatic start with systemd, launchd and the Task Scheduler. Tests must only record the commands: never register anything on the computer of the user |
 | `internal/version/`, `internal/server/updatecheck.go` | Version of the app, daily check for a new release |
 | `internal/server/links.go` | Links from tasks, tags and projects to the edit page and filtered lists |
@@ -68,6 +69,7 @@ HTML, CSS and JS are Go string templates. There is no frontend build step; keep 
 - After every successful change of tasks, templates or stations call `s.autoSync(username)`. Record commands
   for the footer with `s.cmdStore.Append`.
 - After a POST: `s.setFlash(...)`, then redirect with `http.StatusSeeOther`.
+  If a task or template form fails, use `s.formFailed(...)` instead, which keeps the input. New fields belong in `fillForm`.
 - Redirect to addresses from requests only through `localURL`. Answers of other servers must never reach the
   browser as a page of this app, see `streamType`. Log addresses of repositories only with `dstask.RedactURL`.
 - Use `html/template` escaping. Return `template.HTML` only for sanitized content.
