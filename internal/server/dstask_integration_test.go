@@ -255,7 +255,7 @@ func TestDstask_MissingGitIdentity(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 
 	for _, path := range []string{"/tasks", "/tasks/1/start"} {
-		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader("summary=TaskA&music_type=radio&music_url=https://example.com/a"))
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader("summary=TaskA&music_url=https://example.com/a"))
 		req.SetBasicAuth("admin", "admin")
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		rr := httptest.NewRecorder()

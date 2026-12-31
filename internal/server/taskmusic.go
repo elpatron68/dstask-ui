@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -21,23 +22,61 @@ const defaultMusicVolume = 0.8
 // musicFieldsTemplate holds the music fields of the new and edit task forms.
 const musicFieldsTemplate = `<details class="music"{{if .MusicURL}} open{{end}}>
     <summary>Music (radio station)</summary>
-    <div><label>Type:
-      <select name="music_type">
-        <option value="">(none)</option>
-        <option value="radio"{{if eq .MusicType "radio"}} selected{{end}}>radio</option>
-      </select>
-    </label></div>
+    {{if .Stations}}<div id="music_known"><label>Previous stations:
+      <select id="music_select">
+        <option value="">Select…</option>
+        {{range .Stations}}<option value="{{.URL}}" data-name="{{.Name}}">{{if .Name}}{{.Name}}{{else}}{{.URL}}{{end}}</option>
+        {{end}}</select></label>
+      <button type="button" id="music_forget" title="Tasks with this station keep it" hidden>Remove from this list</button></div>{{end}}
     <div><label>Name: <input name="music_name" value="{{.MusicName}}" placeholder="Station name"></label>
       <button type="button" id="music_search">Search</button></div>
     <div><label>Stream URL: <input name="music_url" value="{{.MusicURL}}" style="width:60%" placeholder="https://…"></label></div>
+    <div><button type="button" id="music_remove"{{if not .MusicURL}} hidden{{end}}>Remove station from task</button>
+      <small id="music_note" hidden>The station is removed when you save the task.</small></div>
     <ul id="music_results" class="results"></ul>
   </details>
   <script>
   (function(){
-    var type = document.querySelector('select[name="music_type"]');
     var name = document.querySelector('input[name="music_name"]');
     var url  = document.querySelector('input[name="music_url"]');
     var ul   = document.getElementById('music_results');
+    var known = document.getElementById('music_select');
+    var forget = document.getElementById('music_forget');
+    var remove = document.getElementById('music_remove');
+    var note = document.getElementById('music_note');
+    var saved = url.value !== '';
+    function update(){
+      var empty = !url.value.trim();
+      remove.hidden = empty;
+      note.hidden = !(saved && empty);
+      if(known){
+        // Shows the current station, if it is in the list
+        known.value = url.value.trim();
+        if(known.selectedIndex < 0) known.value = '';
+        forget.hidden = !known.value;
+      }
+    }
+    function set(n, u){ name.value = n; url.value = u; ul.textContent = ''; update(); }
+    remove.addEventListener('click', function(){ set('', ''); });
+    url.addEventListener('input', update);
+    if(known){
+      known.addEventListener('change', function(){
+        var o = known.options[known.selectedIndex];
+        if(o.value) set(o.dataset.name, o.value); else update();
+      });
+      forget.addEventListener('click', function(){
+        var o = known.options[known.selectedIndex];
+        fetch('/music/stations/forget', {method: 'POST', credentials: 'same-origin', body: new URLSearchParams({url: o.value})})
+          .then(function(r){
+            if(!r.ok) throw new Error(r.status);
+            o.remove();
+            if(known.options.length < 2) document.getElementById('music_known').hidden = true;
+            update();
+          })
+          .catch(function(){ alert('The station could not be removed from the list.'); });
+      });
+    }
+    update();
     function search(){
       var q = name.value.trim(); if(!q) return;
       ul.textContent = 'Searching…';
@@ -50,7 +89,7 @@ const musicFieldsTemplate = `<details class="music"{{if .MusicURL}} open{{end}}>
             if(!u) return;
             var li = document.createElement('li');
             li.textContent = (st.name || '(no name)') + ' — ' + u;
-            li.onclick = function(){ type.value = 'radio'; name.value = st.name || ''; url.value = u; ul.textContent = ''; };
+            li.onclick = function(){ set(st.name || '', u); };
             ul.appendChild(li);
           });
           if(!ul.childElementCount){ ul.textContent = 'No results'; }
@@ -60,8 +99,6 @@ const musicFieldsTemplate = `<details class="music"{{if .MusicURL}} open{{end}}>
     document.getElementById('music_search').addEventListener('click', search);
     // Enter searches instead of saving the task
     name.addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); search(); } });
-    // A station without type would not be saved
-    url.addEventListener('input', function(){ if(url.value.trim()) type.value = 'radio'; });
   })();
   </script>`
 
@@ -121,9 +158,17 @@ func (s *Server) updateMusic(username string, change func(m *music.Map) bool) er
 	s.musicMu.Lock()
 	defer s.musicMu.Unlock()
 	m, err := s.loadMusicLocked(username)
-	if err != nil || !change(m) {
+	if err != nil {
 		return err
 	}
+	tasks, stations := maps.Clone(m.Tasks), m.Stations
+	if !change(m) {
+		return nil
+	}
+	if m.Stations == nil {
+		m.Stations = stations // PUT /music/map without the list
+	}
+	m.Track(tasks)
 	_, err = music.SaveForUser(s.cfg, username, m)
 	return err
 }
@@ -163,6 +208,7 @@ func (s *Server) loadMusicLocked(username string) (*music.Map, error) {
 		delete(m.Tasks, id)
 		uuid, found := uuids[id]
 		if !found {
+			m.Remember(station)
 			applog.Infof("station %q dropped: task %s of %s no longer exists", station.Name, id, username)
 			continue
 		}
@@ -177,11 +223,14 @@ func (s *Server) loadMusicLocked(username string) (*music.Map, error) {
 	return m, nil
 }
 
-// saveTaskMusic stores the station from the task form.
+// saveTaskMusic stores the station from the task form. An empty address removes
+// it; without that field, nothing changes.
 func (s *Server) saveTaskMusic(username, uuid string, form url.Values) error {
+	if !form.Has("music_url") {
+		return nil
+	}
 	return s.updateMusic(username, func(m *music.Map) bool {
 		old := m.Tasks[uuid]
-		kind := strings.TrimSpace(form.Get("music_type"))
 		station := music.TaskMusic{
 			Type:   "radio",
 			Name:   strings.TrimSpace(form.Get("music_name")),
@@ -193,15 +242,48 @@ func (s *Server) saveTaskMusic(username, uuid string, form url.Values) error {
 			station.Volume = defaultMusicVolume
 		}
 		switch {
-		case station.URL != "" && (kind == "radio" || kind == "" && old.Type == ""):
+		case station.URL != "":
 			m.Tasks[uuid] = station
-		case kind == "" && old.Type == "radio":
+			return station != old
+		case old.Type == "radio":
 			delete(m.Tasks, uuid)
-		default:
-			return false
+			return true
 		}
-		return true
+		return false
 	})
+}
+
+// knownStations returns the stations for the selection in the task forms.
+func (s *Server) knownStations(username string) []music.KnownStation {
+	m, err := s.loadMusic(username)
+	if err != nil {
+		applog.Warnf("loading music map failed for %s: %v", username, err)
+		return nil
+	}
+	return m.Known()
+}
+
+// handleForgetStation removes a station from the selection in the task forms.
+func (s *Server) handleForgetStation(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	username, _ := auth.UsernameFromRequest(r)
+	found := false
+	err := s.updateMusic(username, func(m *music.Map) bool {
+		found = m.Hide(r.PostFormValue("url"))
+		return found
+	})
+	switch {
+	case err != nil:
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	case !found:
+		http.Error(w, "not found", http.StatusNotFound)
+	default:
+		s.autoSync(username)
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 // musicActions are the task actions that the player follows.

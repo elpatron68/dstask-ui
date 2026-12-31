@@ -27,6 +27,7 @@ type Map struct {
     Version       int                  `yaml:"version"`
     DefaultVolume float64              `yaml:"defaultVolume,omitempty"`
     Tasks         map[string]TaskMusic `yaml:"tasks"` // by task UUID
+    Stations      map[string]Station   `yaml:"stations,omitempty"` // previous stations by address
 }
 
 func DefaultMap() *Map {

@@ -53,6 +53,19 @@ func merge(base, ours, theirs Map) Map {
 			}
 		}
 	}
+	for _, stations := range []map[string]Station{ours.Stations, theirs.Stations} {
+		for url := range stations {
+			o, inOurs := ours.Stations[url]
+			t, inTheirs := theirs.Stations[url]
+			switch {
+			case inOurs && inTheirs:
+				o = pick(base.Stations[url], o, t)
+			case inTheirs:
+				o = t
+			}
+			merged.set(url, o)
+		}
+	}
 	return merged
 }
 

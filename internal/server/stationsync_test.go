@@ -67,7 +67,7 @@ func TestDstask_SyncStationsOfTwoComputers(t *testing.T) {
 		}
 	}
 
-	postA("/tasks", url.Values{"summary": {"TaskA"}, "music_type": {"radio"}, "music_name": {"one"}, "music_url": {"https://example.com/one"}})
+	postA("/tasks", url.Values{"summary": {"TaskA"}, "music_name": {"one"}, "music_url": {"https://example.com/one"}})
 	runA("add", "TaskB")
 	first, second := uuidOf(t, runA, "TaskA"), uuidOf(t, runA, "TaskB")
 	postA("/sync/set-remote", url.Values{"url": {remote}})

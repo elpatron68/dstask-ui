@@ -144,7 +144,7 @@ func TestTasksNewContainsMusicInputs(t *testing.T) {
 	body := rr.Body.String()
 	checks := []string{
 		"Music (radio station)",
-		"name=\"music_type\"",
+		"id=\"music_remove\" hidden",
 		"id=\"music_search\"",
 		"name=\"music_url\"",
 	}
