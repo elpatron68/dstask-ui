@@ -14,6 +14,7 @@ import (
 	applog "github.com/elpatron68/dstask-ui/internal/log"
 	"github.com/elpatron68/dstask-ui/internal/music"
 	"github.com/elpatron68/dstask-ui/internal/server"
+	"github.com/elpatron68/dstask-ui/internal/service"
 	"github.com/elpatron68/dstask-ui/internal/source"
 )
 
@@ -119,6 +120,9 @@ func main() {
 		}()
 	}
 
+	if installed, err := service.New(); err == nil {
+		srv.Installed = installed.IsCurrent()
+	}
 	go srv.RunUpdateCheck(context.Background())
 
 	stdlog.Printf("dstask web UI listening on %s", listenAddr)

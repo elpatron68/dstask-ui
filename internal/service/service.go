@@ -209,6 +209,17 @@ func (s *Service) Installed() (bool, error) {
 	return err == nil, err
 }
 
+// IsCurrent reports whether this process runs the installed program.
+func (s *Service) IsCurrent() bool {
+	own, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	a, errA := os.Stat(own)
+	b, errB := os.Stat(s.Program)
+	return errA == nil && errB == nil && os.SameFile(a, b)
+}
+
 // Running reports whether the system runs the installed program.
 func (s *Service) Running() bool {
 	switch s.goos {
