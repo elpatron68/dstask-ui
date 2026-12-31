@@ -41,6 +41,7 @@ type Server struct {
 	// sources is nil unless UseDataDir was called
 	sources *sourceSync
 	updates updateCheck
+	drafts  draftStore
 	// ListenAddr is the address that the app listens on
 	ListenAddr string
 }
@@ -1093,11 +1094,11 @@ func (s *Server) routes() {
 				return
 			}
 			summary := strings.TrimSpace(r.FormValue("summary"))
+			username, _ := auth.UsernameFromRequest(r)
 			if summary == "" {
-				http.Error(w, "summary required", http.StatusBadRequest)
+				s.formFailed(w, r, username, "/templates/new", "The template could not be created: "+summaryMissing)
 				return
 			}
-			username, _ := auth.UsernameFromRequest(r)
 			tags := strings.TrimSpace(r.FormValue("tags"))
 			project := strings.TrimSpace(r.FormValue("project"))
 			// Prefer selected existing project if provided
@@ -1152,8 +1153,7 @@ func (s *Server) routes() {
 			s.cmdStore.Append(username, "Create template", args)
 			if err := s.explain(username, resultError(res)); err != nil {
 				applog.Warnf("template creation failed: code=%d timeout=%v err=%v", res.ExitCode, res.TimedOut, res.Err)
-				s.setFlash(w, "error", "The template could not be created: "+err.Error())
-				http.Redirect(w, r, "/templates/new", http.StatusSeeOther)
+				s.formFailed(w, r, username, "/templates/new", "The template could not be created: "+err.Error())
 				return
 			}
 			applog.Infof("template created successfully")
@@ -1239,32 +1239,32 @@ func (s *Server) routes() {
 		_, _ = t.New("content").Parse(`
 <h2>New template</h2>
 <form method="post" action="/templates">
-  <div><label>Summary: <input name="summary" required style="width:60%"></label></div>
+  <div><label>Summary: <input name="summary" value="{{.Summary}}" required style="width:60%"></label></div>
   <div>
     <label>Project:</label>
     <select name="projectSelect">
       <option value="">(none)</option>
-      {{range .Projects}}<option value="{{.}}">{{.}}</option>{{end}}
+      {{range .Projects}}<option value="{{.}}" {{if and $.HasProjectInSelect (eq $.Project .)}}selected{{end}}>{{.}}</option>{{end}}
     </select>
     <span style="margin:0 8px;">or</span>
-    <input name="project" placeholder="new project" />
+    <input name="project" value="{{if not .HasProjectInSelect}}{{.Project}}{{end}}" placeholder="new project" />
   </div>
   <div>
     <label>Tags:</label>
     <div style="max-height:140px;overflow:auto;border:1px solid var(--border);padding:6px;">
       {{range .Tags}}<label style="display:inline-block;margin-right:8px;">
-        <input type="checkbox" name="tagsExisting" value="{{.}}"/> {{.}}
+        <input type="checkbox" name="tagsExisting" value="{{.}}" {{if index $.ExistingTags .}}checked{{end}}/> {{.}}
       </label>{{end}}
     </div>
     <div style="margin-top:6px;">
-      <label>Add tags (comma-separated): <input name="tags"></label>
+      <label>Add tags (comma-separated): <input name="tags" value="{{.NewTags}}"></label>
     </div>
   </div>
   <div>
     <label>Due:</label>
-    <input type="date" name="dueDate" />
+    <input type="date" name="dueDate" value="{{.DueDate}}" />
     <span style="margin:0 8px;">or</span>
-    <input name="due" placeholder="e.g. friday / 2025-12-31" />
+    <input name="due" value="{{.Due}}" placeholder="e.g. friday / 2025-12-31" />
   </div>
   <div style="margin-top:8px;">
     <button type="submit">Create template</button>
@@ -1276,7 +1276,7 @@ func (s *Server) routes() {
         `)
 		uname, _ := auth.UsernameFromRequest(r)
 		show, entries, moreURL, canMore, ret := s.footerData(r, uname)
-		_ = t.Execute(w, map[string]any{
+		data := map[string]any{
 			"Flash":       s.getFlash(r),
 			"Active":      activeFromPath(r.URL.Path),
 			"Projects":    projects,
@@ -1286,7 +1286,9 @@ func (s *Server) routes() {
 			"MoreURL":     moreURL,
 			"CanShowMore": canMore,
 			"ReturnURL":   ret,
-		})
+		}
+		s.fillForm(r, uname, data)
+		_ = t.Execute(w, data)
 	})
 
 	// Template bearbeiten (Form)
@@ -1367,7 +1369,7 @@ func (s *Server) routes() {
       {{end}}
     </div>
     <div style="margin-top:6px;">
-      <label>Add tags (comma-separated): <input name="tags" placeholder="additional tags"></label>
+      <label>Add tags (comma-separated): <input name="tags" value="{{.NewTags}}" placeholder="additional tags"></label>
     </div>
   </div>
   <div>
@@ -1405,7 +1407,7 @@ func (s *Server) routes() {
 				}
 			}
 
-			_ = t.Execute(w, map[string]any{
+			data := map[string]any{
 				"Flash":              s.getFlash(r),
 				"TemplateID":         templateID,
 				"Summary":            currentTemplate["summary"],
@@ -1422,7 +1424,9 @@ func (s *Server) routes() {
 				"MoreURL":            moreURL,
 				"CanShowMore":        canMore,
 				"ReturnURL":          ret,
-			})
+			}
+			s.fillForm(r, uname, data)
+			_ = t.Execute(w, data)
 			return
 		}
 
@@ -1433,21 +1437,19 @@ func (s *Server) routes() {
 				return
 			}
 			summary := strings.TrimSpace(r.FormValue("summary"))
-			if summary == "" {
-				http.Error(w, "summary required", http.StatusBadRequest)
-				return
-			}
-
 			task := s.findTask(username, templateID, "show-templates")
 			if task == nil {
 				s.setFlash(w, "error", "Template not found")
 				http.Redirect(w, r, "/templates", http.StatusSeeOther)
 				return
 			}
+			if summary == "" {
+				s.formFailed(w, r, username, "/templates/"+templateID+"/edit", "The template could not be changed: "+summaryMissing)
+				return
+			}
 			if err := s.applyEdit(username, templateID, "Update template", r.Form, task); err != nil {
 				applog.Warnf("template update failed: %v", err)
-				s.setFlash(w, "error", "The template could not be changed: "+err.Error())
-				http.Redirect(w, r, "/templates/"+templateID+"/edit", http.StatusSeeOther)
+				s.formFailed(w, r, username, "/templates/"+templateID+"/edit", "The template could not be changed: "+err.Error())
 				return
 			}
 			s.setFlash(w, "success", withTitle("Template updated", summary))
@@ -1564,46 +1566,46 @@ func (s *Server) routes() {
 		_, _ = t.New("content").Parse(`
 <h2>New task</h2>
 <form method="post" action="/tasks">
-  <div><label>Summary: <input name="summary" required style="width:60%"></label></div>
+  <div><label>Summary: <input name="summary" value="{{.Summary}}" required style="width:60%"></label></div>
   <div>
     <label>Project:</label>
     <select name="projectSelect">
       <option value="">(none)</option>
-      {{range .Projects}}<option value="{{.}}">{{.}}</option>{{end}}
+      {{range .Projects}}<option value="{{.}}" {{if and $.HasProjectInSelect (eq $.Project .)}}selected{{end}}>{{.}}</option>{{end}}
     </select>
     <span style="margin:0 8px;">or</span>
-    <input name="project" placeholder="new project" />
+    <input name="project" value="{{if not .HasProjectInSelect}}{{.Project}}{{end}}" placeholder="new project" />
   </div>
   <div>
     <label>Tags:</label>
     <div style="max-height:140px;overflow:auto;border:1px solid var(--border);padding:6px;">
       {{range .Tags}}<label style="display:inline-block;margin-right:8px;">
-        <input type="checkbox" name="tagsExisting" value="{{.}}"/> {{.}}
+        <input type="checkbox" name="tagsExisting" value="{{.}}" {{if index $.ExistingTags .}}checked{{end}}/> {{.}}
       </label>{{end}}
     </div>
     <div style="margin-top:6px;">
-      <label>Add tags (comma-separated): <input name="tags"></label>
+      <label>Add tags (comma-separated): <input name="tags" value="{{.NewTags}}"></label>
     </div>
   </div>
   <div>
     <label>Due:</label>
-    <input type="date" name="dueDate" />
+    <input type="date" name="dueDate" value="{{.DueDate}}" />
     <span style="margin:0 8px;">or</span>
-    <input name="due" placeholder="e.g. friday / 2025-12-31" />
+    <input name="due" value="{{.Due}}" placeholder="e.g. friday / 2025-12-31" />
   </div>
   <div>
     <label>Priority:</label>
     <select name="priority">
       <option value="">(default)</option>
-      <option value="P0">P0 (Critical)</option>
-      <option value="P1">P1 (High)</option>
-      <option value="P2">P2 (Normal)</option>
-      <option value="P3">P3 (Low)</option>
+      <option value="P0" {{if eq .Priority "P0"}}selected{{end}}>P0 (Critical)</option>
+      <option value="P1" {{if eq .Priority "P1"}}selected{{end}}>P1 (High)</option>
+      <option value="P2" {{if eq .Priority "P2"}}selected{{end}}>P2 (Normal)</option>
+      <option value="P3" {{if eq .Priority "P3"}}selected{{end}}>P3 (Low)</option>
     </select>
   </div>
   <div>
     <label>Notes (markdown supported):
-      <textarea name="notes" rows="5" style="width:100%;box-sizing:border-box;font-family:monospace;"></textarea>
+      <textarea name="notes" rows="5" style="width:100%;box-sizing:border-box;font-family:monospace;">{{.Notes}}</textarea>
     </label>
   </div>
   <div>
@@ -1619,12 +1621,14 @@ func (s *Server) routes() {
         `)
 		uname, _ := auth.UsernameFromRequest(r)
 		show, entries, moreURL, canMore, ret := s.footerData(r, uname)
-		_ = t.Execute(w, map[string]any{
+		data := map[string]any{
 			"Flash":  s.getFlash(r),
 			"Active": activeFromPath(r.URL.Path), "Projects": projects, "Tags": tags, "Templates": templates, "SelectedTemplate": selectedTemplate,
-			"MusicName": "", "MusicURL": "", "Stations": s.knownStations(uname),
+			"Stations": s.knownStations(uname),
 			"ShowCmdLog": show, "CmdEntries": entries, "MoreURL": moreURL, "CanShowMore": canMore, "ReturnURL": ret,
-		})
+		}
+		s.fillForm(r, uname, data)
+		_ = t.Execute(w, data)
 	})
 
 	// Task erstellen (POST)
@@ -1637,9 +1641,10 @@ func (s *Server) routes() {
 			http.Error(w, "invalid form", http.StatusBadRequest)
 			return
 		}
+		username, _ := auth.UsernameFromRequest(r)
 		summary := strings.TrimSpace(r.FormValue("summary"))
 		if summary == "" {
-			http.Error(w, "summary required", http.StatusBadRequest)
+			s.formFailed(w, r, username, "/tasks/new", "The task could not be created: "+summaryMissing)
 			return
 		}
 		tags := strings.TrimSpace(r.FormValue("tags"))
@@ -1704,7 +1709,6 @@ func (s *Server) routes() {
 		if notes := strings.TrimSpace(strings.ReplaceAll(r.FormValue("notes"), "\r\n", "\n")); notes != "" {
 			args = append(args, "/", " "+notes)
 		}
-		username, _ := auth.UsernameFromRequest(r)
 		res := s.runner.Run(username, 10_000_000_000, args...) // 10s
 		s.cmdStore.Append(username, "New task", append([]string{"add"}, args[1:]...))
 		err := s.explain(username, resultError(res))
@@ -1712,8 +1716,7 @@ func (s *Server) routes() {
 		if err != nil {
 			applog.Warnf("creating a task failed: %v", err)
 			if id == "" {
-				s.setFlash(w, "error", "The task could not be created: "+err.Error())
-				http.Redirect(w, r, "/tasks/new", http.StatusSeeOther)
+				s.formFailed(w, r, username, "/tasks/new", "The task could not be created: "+err.Error())
 				return
 			}
 		}
@@ -1927,7 +1930,7 @@ func (s *Server) routes() {
       {{end}}
     </div>
     <div style="margin-top:6px;">
-      <label>Add tags (comma-separated): <input name="tags" placeholder="additional tags"></label>
+      <label>Add tags (comma-separated): <input name="tags" value="{{.NewTags}}" placeholder="additional tags"></label>
     </div>
   </div>
   <div>
@@ -1963,7 +1966,7 @@ func (s *Server) routes() {
 
 			uname, _ := auth.UsernameFromRequest(r)
 			show, entries, moreURL, canMore, ret := s.footerData(r, uname)
-			_ = t.Execute(w, map[string]any{
+			data := map[string]any{
 				"Flash":              s.getFlash(r),
 				"SourceName":         sourceName,
 				"SourceURL":          sourceURL,
@@ -1988,7 +1991,9 @@ func (s *Server) routes() {
 				"MoreURL":            moreURL,
 				"CanShowMore":        canMore,
 				"ReturnURL":          ret,
-			})
+			}
+			s.fillForm(r, uname, data)
+			_ = t.Execute(w, data)
 			return
 		}
 
@@ -2006,20 +2011,18 @@ func (s *Server) routes() {
 			username, _ := auth.UsernameFromRequest(r)
 
 			summary := strings.TrimSpace(r.FormValue("summary"))
-			if summary == "" {
-				http.Error(w, "summary required", http.StatusBadRequest)
-				return
-			}
-
 			task := s.findTask(username, id, id)
 			if task == nil {
 				s.taskGone(w, r)
 				return
 			}
+			if summary == "" {
+				s.formFailed(w, r, username, "/tasks/"+id+"/edit", "The task could not be changed: "+summaryMissing)
+				return
+			}
 			if err := s.explain(username, s.applyEdit(username, id, "Edit task", r.Form, task)); err != nil {
 				applog.Warnf("task edit failed: %v", err)
-				s.setFlash(w, "error", "The task could not be changed: "+err.Error())
-				http.Redirect(w, r, "/tasks/"+id+"/edit", http.StatusSeeOther)
+				s.formFailed(w, r, username, "/tasks/"+id+"/edit", "The task could not be changed: "+err.Error())
 				return
 			}
 			uuid := str(firstOf(task, "uuid", "UUID"))
