@@ -18,6 +18,7 @@ func newTestServer(t *testing.T) *Server {
 		t.Fatalf("user: %v", err)
 	}
 	cfg := config.Default()
+	cfg.AutoSync = false
 	s := NewServerWithConfig(us, cfg)
 	return s
 }

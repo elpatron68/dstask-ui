@@ -24,8 +24,8 @@ func TestDefaultHasReasonableValues(t *testing.T) {
 	if cfg.UI.CommandLogMax <= 0 {
 		t.Fatalf("expected positive CommandLogMax")
 	}
-	if cfg.GitAutoSync {
-		t.Fatalf("expected GitAutoSync default false")
+	if !cfg.AutoSync {
+		t.Fatalf("expected AutoSync default true")
 	}
 }
 
@@ -35,7 +35,7 @@ func TestLoadEnvOverrides(t *testing.T) {
 	t.Setenv("DSTWEB_LOG_LEVEL", "debug")
 	t.Setenv("DSTWEB_UI_SHOW_CMDLOG", "0")
 	t.Setenv("DSTWEB_CMDLOG_MAX", "50")
-	t.Setenv("DSTWEB_GIT_AUTOSYNC", "true")
+	t.Setenv("DSTWEB_GIT_AUTOSYNC", "false")
 
 	cfg, err := Load(filepath.Join(t.TempDir(), "does_not_exist.yaml"))
 	if err != nil {
@@ -56,8 +56,8 @@ func TestLoadEnvOverrides(t *testing.T) {
 	if cfg.UI.CommandLogMax != 50 {
 		t.Fatalf("UI.CommandLogMax expected 50 via env, got %d", cfg.UI.CommandLogMax)
 	}
-	if !cfg.GitAutoSync {
-		t.Fatalf("GitAutoSync expected true via env override")
+	if cfg.AutoSync {
+		t.Fatalf("AutoSync expected false via env override")
 	}
 }
 
@@ -84,7 +84,7 @@ func TestLoadFromFileAndResolveHome(t *testing.T) {
 	}()
 
 	dir := t.TempDir()
-	yaml := []byte("dstaskBin: 'D:/dstask.exe'\nlisten: '127.0.0.1:9000'\ngitAutoSync: true\nrepos:\n  alice: 'C:/Users/alice/.dstask'\nlogging:\n  level: 'warn'\nui:\n  showCommandLog: false\n  commandLogMax: 12\n")
+	yaml := []byte("dstaskBin: 'D:/dstask.exe'\nlisten: '127.0.0.1:9000'\ngitAutoSync: true\nautoSync: false\nrepos:\n  alice: 'C:/Users/alice/.dstask'\nlogging:\n  level: 'warn'\nui:\n  showCommandLog: false\n  commandLogMax: 12\n")
 	path := filepath.Join(dir, "config.yaml")
 	if err := os.WriteFile(path, yaml, 0644); err != nil {
 		t.Fatalf("write: %v", err)
@@ -108,8 +108,8 @@ func TestLoadFromFileAndResolveHome(t *testing.T) {
 	if cfg.UI.CommandLogMax != 12 {
 		t.Fatalf("file load failed for ui.commandLogMax: %d", cfg.UI.CommandLogMax)
 	}
-	if !cfg.GitAutoSync {
-		t.Fatalf("file load failed for gitAutoSync")
+	if cfg.AutoSync {
+		t.Fatalf("file load failed for autoSync")
 	}
 	home, ok := ResolveHomeForUsername(cfg, "alice")
 	if !ok {

@@ -8,7 +8,7 @@
 
 ## dstaskBin: "C:\\tools\\dstask.exe"  # optional; leave empty, if dstask is in PATH
 listen: "127.0.0.1:8080"   # this computer only; ":8080" for all networks (requires a password other than "admin")
-gitAutoSync: false  # auto-run dstask sync after each task change
+autoSync: true  # sync after each change if there is a Git remote
 dstaskAutoUpdate: true  # install a suitable dstask at startup if it is missing or too old
 
 # Users (Basic Auth). passwordHash is a bcrypt hash (e.g., cost 10).

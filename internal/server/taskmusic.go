@@ -117,6 +117,7 @@ func (s *Server) loadMusic(username string) (*music.Map, error) {
 // updateMusic changes the stations of the user. They are saved if change
 // returns true.
 func (s *Server) updateMusic(username string, change func(m *music.Map) bool) error {
+	defer s.runner.Lock(username)() // before musicMu: a sync must not block pages
 	s.musicMu.Lock()
 	defer s.musicMu.Unlock()
 	m, err := s.loadMusicLocked(username)

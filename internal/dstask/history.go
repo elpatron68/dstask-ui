@@ -74,6 +74,7 @@ func (r *Runner) Undo(username string, steps int, head string) error {
 	if steps < 1 {
 		return errors.New("invalid number of changes")
 	}
+	defer r.Lock(username)()
 	all, err := r.commits(username, steps)
 	if err != nil {
 		return err
@@ -126,7 +127,7 @@ func (r *Runner) Undo(username string, steps int, head string) error {
 			}
 		}()
 	}
-	res := r.Run(username, time.Minute, "undo", strconv.Itoa(count))
+	res := r.run(username, time.Minute, nil, "undo", strconv.Itoa(count))
 	if res.Err == nil && res.ExitCode == 0 && !res.TimedOut {
 		return nil
 	}

@@ -39,7 +39,6 @@ go build -o bin/dstask-web ./cmd/dstask-web
 
 ```yaml
 listen: "127.0.0.1:8080"
-gitAutoSync: false
 repos:
   admin: "~/.dstask"      # user -> HOME/.dstask
 logging:
@@ -50,7 +49,7 @@ logging:
 ```
 Command-line overrides: run `dstask-web -listen 127.0.0.1:3000` to force a listen address. The flag takes precedence over both `config.yaml` and the `DSTWEB_LISTEN` environment variable.
 
-Setting `gitAutoSync: true` triggers an automatic `dstask sync` after every successful task mutation (add/edit/start/stop/batch). This keeps the `.dstask` repository synchronized without manual action.
+If a Git remote is configured, the app syncs in the background about two seconds after every change of tasks, templates or stations. If that fails, for example because you are offline, the next page shows a message, and the next change tries again. Set `autoSync: false` to sync only with the "Sync" button. The former setting `gitAutoSync` is no longer used.
 
 #### Path specification and expansion rules
 
@@ -150,7 +149,7 @@ git -C "$HOME/.dstask" branch --set-upstream-to=origin/main main
 - Recent dstask commands footer with timestamps (configurable, per-user)
 - Enhanced New Task form: select existing project or enter new, pick tags or add new, date picker for due
 - **Built-in stream player**: start radio streams tied to tasks, with per-task volume & mute persistence and browser playback controls
-- **Optional Git auto-sync**: enable `gitAutoSync` to run `dstask sync` automatically after each task change
+- **Automatic sync**: with a Git remote, every change is synced in the background (disable it with `autoSync: false`)
 - Flash messages for success/error on actions
 - Batch actions with multi-select (start/stop/done/remove/note)
 - **Filters**: by tag (`+tag`, `-tag`, `+team:*`, `-*` for untagged), project, one or more priorities, due date (overdue, this/next week or month, range, no due date) and text. dstask evaluates them, so they behave as on the command line and are combined with the active context
@@ -222,7 +221,7 @@ See the provided `config.yaml` for an example. Fields:
 ```yaml
 # dstaskBin: "/usr/local/bin/dstask"      # optional; if omitted, PATH autodetection is used
 listen: "127.0.0.1:8080"                  # this computer only; ":8080" for all networks
-gitAutoSync: false                         # auto run `dstask sync` after each task mutation
+autoSync: true                             # sync after each change if there is a remote
 users:                                      # optional; if empty, env fallback is used
   - username: "admin"
     passwordHash: "<bcrypt-hash>"           # bcrypt (e.g., cost 10)
@@ -249,7 +248,7 @@ ui:
 - Listen address can be overridden via `DSTWEB_LISTEN` (e.g., `:8080` or `127.0.0.1:3000`).
 - By default only this computer can reach the app (`127.0.0.1:8080`). To use it from other devices, set `listen: ":8080"` and your own password. With the default password `admin`, the app refuses to start on a network address.
 - Automatic installation of dstask can be toggled via `dstaskAutoUpdate` or `DSTWEB_DSTASK_AUTOUPDATE` (`true|false`, default `true`).
-- Auto sync can be toggled via `gitAutoSync` or the `DSTWEB_GIT_AUTOSYNC` environment variable (`true|false`).
+- Automatic sync can be toggled via `autoSync` or the `DSTWEB_GIT_AUTOSYNC` environment variable (`true|false`, default `true`).
 - Logging level can be overridden via `DSTWEB_LOG_LEVEL`.
 - Command log UI can be overridden via `DSTWEB_UI_SHOW_CMDLOG` (true/false) and `DSTWEB_CMDLOG_MAX` (int).
 

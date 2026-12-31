@@ -43,6 +43,7 @@ func (r *Runner) commitStations(username string) error {
 // station file was changed on two computers, so this program merges that file.
 // Call PrepareSync first.
 func (r *Runner) Sync(username string, timeout time.Duration) Result {
+	defer r.Lock(username)()
 	env, err := r.mergeDriverEnv(username)
 	if err != nil {
 		return Result{Err: err, ExitCode: -1, Stderr: err.Error()}

@@ -30,6 +30,9 @@ type Server struct {
 	cmdStore  *ui.CommandLogStore
 	uiCfg     config.UIConfig
 	musicMu   sync.Mutex // guards the station files
+	syncMu    sync.Mutex // guards syncs
+	syncs     map[string]*syncState
+	syncDelay time.Duration
 }
 
 const faviconSVG = `<?xml version="1.0" encoding="UTF-8"?>
@@ -44,7 +47,7 @@ func NewServer(userStore auth.UserStore) *Server {
 }
 
 func NewServerWithConfig(userStore auth.UserStore, cfg *config.Config) *Server {
-	s := &Server{userStore: userStore, cfg: cfg, uiCfg: cfg.UI}
+	s := &Server{userStore: userStore, cfg: cfg, uiCfg: cfg.UI, syncs: map[string]*syncState{}, syncDelay: syncDelay}
 	s.runner = dstask.NewRunner(cfg)
 	s.mux = http.NewServeMux()
 	s.cmdStore = ui.NewCommandLogStore(cfg.UI.CommandLogMax)
@@ -851,6 +854,7 @@ func (s *Server) routes() {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
+			s.autoSync(username)
 			writeJSON(w, map[string]any{"ok": true})
 		default:
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -897,13 +901,16 @@ func (s *Server) routes() {
 				return
 			}
 			err := s.updateMusic(username, func(m *music.Map) bool {
+				// The player also sends its state when it starts
+				changed := m.Tasks[uuid] != tm
 				m.Tasks[uuid] = tm
-				return true
+				return changed
 			})
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
+			s.autoSync(username)
 			writeJSON(w, map[string]any{"ok": true})
 		case http.MethodDelete:
 			err := s.updateMusic(username, func(m *music.Map) bool {
@@ -914,6 +921,7 @@ func (s *Server) routes() {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
+			s.autoSync(username)
 			writeJSON(w, map[string]any{"ok": true})
 		default:
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -1163,6 +1171,7 @@ func (s *Server) routes() {
 			}
 			applog.Infof("template created successfully")
 			s.setFlash(w, "success", "Template created successfully")
+			s.autoSync(username)
 			http.Redirect(w, r, "/templates", http.StatusSeeOther)
 			return
 		}
@@ -1455,6 +1464,7 @@ func (s *Server) routes() {
 				return
 			}
 			s.setFlash(w, "success", "Template updated successfully")
+			s.autoSync(username)
 			http.Redirect(w, r, "/templates", http.StatusSeeOther)
 			return
 		}
@@ -1468,6 +1478,7 @@ func (s *Server) routes() {
 				s.setFlash(w, "error", "Template deletion failed: "+res.Stderr)
 			} else {
 				s.setFlash(w, "success", "Template deleted successfully")
+				s.autoSync(username)
 			}
 			http.Redirect(w, r, "/templates", http.StatusSeeOther)
 			return
@@ -2253,6 +2264,9 @@ func (s *Server) routes() {
 				res = s.runner.Sync(username, 30*time.Second)
 				s.cmdStore.Append(username, "Sync", []string{"sync"})
 			}
+			if resultError(res) == nil {
+				s.setSyncResult(username, nil)
+			}
 			applog.Infof("/sync: finished for %s: code=%d timeout=%v err=%v", username, res.ExitCode, res.TimedOut, res.Err)
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			t := template.Must(s.layoutTpl.Clone())
@@ -2454,6 +2468,10 @@ func (f *flash) Message() string {
 func (s *Server) getFlash(r *http.Request) *flash {
 	c, err := r.Cookie("flash")
 	if err != nil || c.Value == "" {
+		username, _ := auth.UsernameFromRequest(r)
+		if message := s.takeSyncFailure(username); message != "" {
+			return &flash{Type: "warning", Text: message}
+		}
 		return nil
 	}
 	val, err := url.QueryUnescape(c.Value)
@@ -2470,24 +2488,6 @@ func (s *Server) getFlash(r *http.Request) *flash {
 		f.Text = val
 	}
 	return f
-}
-
-func (s *Server) autoSync(username string) {
-	if s == nil || s.cfg == nil || !s.cfg.GitAutoSync || s.runner == nil || username == "" {
-		return
-	}
-	go func() {
-		if err := s.runner.PrepareSync(username); err != nil {
-			applog.Warnf("preparing the first sync failed for %s: %v", username, err)
-		}
-		res := s.runner.Sync(username, 30*time.Second)
-		s.cmdStore.Append(username, "Auto sync", []string{"sync"})
-		if res.Err != nil || res.ExitCode != 0 || res.TimedOut {
-			applog.Warnf("auto git sync failed for %s: code=%d timeout=%v err=%v stderr=%q", username, res.ExitCode, res.TimedOut, res.Err, truncate(res.Stderr, 200))
-		} else {
-			applog.Infof("auto git sync completed for %s", username)
-		}
-	}()
 }
 
 func (s *Server) Handler() http.Handler {
