@@ -34,12 +34,14 @@ and macOS 26 refuses to start them.
 | `internal/server/autosync.go` | Background sync after changes, reports failures once |
 | `internal/server/now.go`, `connect.go`, `login.go` | Second screen for phones, QR code, login page |
 | `internal/server/pwa.go` | Manifest, icons and service worker of the second screen; files served without login |
+| `internal/server/sources.go` | Setup page and schedule of the sources |
 | `internal/server/navigation.go` | Replaces only `#page` while music plays, so that the player survives |
 | `internal/server/filter.go` | Turns the filter form into dstask operators; dstask does the filtering |
 | `internal/server/taskedit.go` | Turns edit forms into `dstask modify` operators and field changes |
 | `internal/server/render.go` | Task, project and plain-text list rendering, pagination |
 | `internal/server/util.go` | Parsing dstask output, filters, sorting, due dates, Markdown |
 | `internal/dstask/` | Runs the `dstask` binary; Git remote/clone/upstream; startup checks |
+| `internal/source/` | Sync with issue trackers: providers, rules (`sync.go`), tokens and state in `~/.dstask-ui` |
 | `internal/config/` | `~/.dstask-ui/config.yaml`, `DSTWEB_*` overrides, path expansion |
 | `internal/auth/` | Basic Auth (bcrypt), signed session cookies, username in the request context |
 | `internal/music/` | Stations by task UUID in `.dstask/music-map.yaml` |
@@ -96,6 +98,9 @@ HTML, CSS and JS are Go string templates. There is no frontend build step; keep 
 - Syncs run in the background of other requests. Code that writes to the task repository without
   `Runner.Run` must hold `Runner.Lock`, which is not reentrant. List new writing dstask commands in
   `changingCommands` (`internal/dstask/autosync.go`).
+- The UUID of an imported task is calculated from type, server and item ID (`Config.TaskUUID`). Changing that imports
+  everything twice. Sources write task files with `Runner.ChangeTaskFiles`, never with dstask arguments: their text is foreign.
+- A provider must return a complete list or an error, and tests must never contact a real service.
 - While music plays, pages are exchanged without a reload. Scripts inside `#page` run again each
   time: no global `let`/`const` and no listeners on `document` there.
 - `renderMarkdown` sanitizes the rendered HTML with bluemonday. Keep that step last;

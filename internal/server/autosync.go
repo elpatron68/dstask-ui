@@ -29,8 +29,14 @@ func (s *Server) syncStateLocked(username string) *syncState {
 }
 
 // autoSync syncs the user's tasks and stations in the background if there is a
-// remote repository. Call it after every change.
+// remote repository, and with their sources. Call it after every change.
 func (s *Server) autoSync(username string) {
+	s.sourcesChanged(username)
+	s.syncRepo(username)
+}
+
+// syncRepo syncs the user's task repository in the background.
+func (s *Server) syncRepo(username string) {
 	if !s.cfg.AutoSync || username == "" {
 		return
 	}
@@ -78,7 +84,7 @@ func (s *Server) runAutoSync(username string) {
 	st.again = false
 	s.syncMu.Unlock()
 	if again {
-		s.autoSync(username)
+		s.syncRepo(username)
 	}
 }
 

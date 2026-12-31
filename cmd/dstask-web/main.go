@@ -93,6 +93,12 @@ func main() {
 	if sessionKey != nil {
 		srv.UseSessionKey(sessionKey)
 	}
+	if dir, err := config.DataDir(); err != nil {
+		applog.Warnf("sources are not available: %v", err)
+	} else {
+		srv.UseDataDir(dir)
+		go srv.RunSources()
+	}
 
 	stdlog.Printf("dstask web UI listening on %s", listenAddr)
 	if err := http.Serve(listener, srv.Handler()); err != nil {

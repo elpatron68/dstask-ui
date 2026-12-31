@@ -222,7 +222,7 @@ func (r *Runner) UpdateTaskFields(username, uuid string, fields map[string]strin
 		return err
 	}
 	relPath := ""
-	for _, status := range []string{"active", "pending", "paused", "delegated", "deferred", "recurring", "template", "resolved"} {
+	for _, status := range taskStatuses {
 		candidate := filepath.Join(status, uuid+".yml")
 		if _, err := os.Stat(filepath.Join(repoDir, candidate)); err == nil {
 			relPath = candidate
@@ -267,6 +267,14 @@ func (r *Runner) UpdateTaskFields(username, uuid string, fields map[string]strin
 
 // setYAMLFields replaces top-level string values and keeps the order of the keys.
 func setYAMLFields(data []byte, fields map[string]string) ([]byte, error) {
+	nodes := map[string]*yaml.Node{}
+	for key, value := range fields {
+		nodes[key] = stringNode(value)
+	}
+	return setYAMLNodes(data, nodes)
+}
+
+func setYAMLNodes(data []byte, fields map[string]*yaml.Node) ([]byte, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return nil, err
@@ -279,15 +287,12 @@ func setYAMLFields(data []byte, fields map[string]string) ([]byte, error) {
 		found := false
 		for i := 0; i+1 < len(root.Content); i += 2 {
 			if root.Content[i].Value == key {
-				root.Content[i+1].SetString(value)
+				root.Content[i+1] = value
 				found = true
 			}
 		}
 		if !found {
-			k, v := &yaml.Node{}, &yaml.Node{}
-			k.SetString(key)
-			v.SetString(value)
-			root.Content = append(root.Content, k, v)
+			root.Content = append(root.Content, stringNode(key), value)
 		}
 	}
 	return yaml.Marshal(root)
