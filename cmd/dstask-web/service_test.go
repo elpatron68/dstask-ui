@@ -7,6 +7,9 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/elpatron68/dstask-ui/internal/config"
+	"golang.org/x/crypto/bcrypt"
 )
 
 func TestServiceCommand_Usage(t *testing.T) {
@@ -42,5 +45,53 @@ func TestWaitForApp(t *testing.T) {
 	h.Close()
 	if waitForApp(addr, 0) {
 		t.Error("ended app found")
+	}
+}
+
+func TestSaveLogin(t *testing.T) {
+	for _, c := range []struct {
+		name, env string
+		answers   []string
+		want      string // password, "" if none was saved
+		fails     bool
+	}{
+		{"variable", "p1", nil, "p1", false},
+		{"entered", "", []string{"p2", "p2"}, "p2", false},
+		{"typing error", "", []string{"p2", "p3", "p4", "p4"}, "p4", false},
+		{"always different", "", []string{"a", "b", "a", "b", "a", "b"}, "", true},
+		{"default kept", "", []string{""}, "", false},
+		{"too long", strings.Repeat("x", 73), nil, "", true},
+	} {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
+		if _, err := config.Load(""); err != nil {
+			t.Fatal(err)
+		}
+		var out strings.Builder
+		saved, err := saveLogin(login{"anna", c.env}, func(string, io.Writer) (string, error) {
+			answer := c.answers[0]
+			c.answers = c.answers[1:]
+			return answer, nil
+		}, &out)
+		if (err != nil) != c.fails || saved != (c.want != "") {
+			t.Errorf("%s: %v %v", c.name, saved, err)
+		}
+		cfg, err := config.Load("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.want == "" {
+			if len(cfg.Users) != 0 {
+				t.Errorf("%s: a user was saved", c.name)
+			}
+			continue
+		}
+		if len(cfg.Users) != 1 || cfg.Users[0].Username != "anna" || bcrypt.CompareHashAndPassword([]byte(cfg.Users[0].PasswordHash), []byte(c.want)) != nil {
+			t.Errorf("%s: %+v", c.name, cfg.Users)
+		}
+		if strings.Contains(out.String(), c.want) {
+			t.Errorf("%s: the password was shown", c.name)
+		}
 	}
 }

@@ -71,7 +71,8 @@ This copies the program to the usual place for programs of a single user, starts
 | Windows | `%LOCALAPPDATA%\Programs\dstask-web\dstask-web.exe` | Task Scheduler (`dstask-web`), without a window | `dstask-web.log` in the same directory |
 | macOS | `~/.local/bin/dstask-web` | launchd (`~/Library/LaunchAgents/io.github.elpatron68.dstask-web.plist`) | `~/Library/Logs/dstask-web.log` |
 
-- **Password and settings:** use `config.yaml`, see [Configuration](#configuration). Variables such as `DSTWEB_PASS` from your terminal do not apply here.
+- **Password:** if `config.yaml` contains no user yet, the command takes the password from `DSTWEB_PASS` or asks for one, and saves its hash there. After that, the app no longer uses `DSTWEB_USER` and `DSTWEB_PASS`.
+- **Settings:** use `config.yaml`, see [Configuration](#configuration). Variables from your terminal do not apply here.
 - **Update:** download the new version and run it with `service install` again.
 - **State:** `service status`
 - **Remove:** `service uninstall`. The program, your settings and your tasks stay.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -11,6 +12,8 @@ import (
 
 	"github.com/elpatron68/dstask-ui/internal/config"
 	"github.com/elpatron68/dstask-ui/internal/service"
+	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/term"
 )
 
 const serviceUsage = `Usage: dstask-web service install|status|uninstall
@@ -26,12 +29,13 @@ func serviceCommand(args []string, out io.Writer) int {
 		fmt.Fprint(out, serviceUsage)
 		return 2
 	}
+	login := loginFromEnvironment()
 	ignored := clearSettings()
 	s, err := service.New()
 	if err == nil {
 		switch args[0] {
 		case "install":
-			err = installService(s, ignored, out)
+			err = installService(s, login, ignored, out)
 		case "status":
 			err = serviceStatus(s, out)
 		case "uninstall":
@@ -63,15 +67,81 @@ func clearSettings() []string {
 	return names
 }
 
-func installService(s *service.Service, ignored []string, out io.Writer) error {
+// login is a user name and a password.
+type login struct{ username, password string }
+
+func loginFromEnvironment() login {
+	return login{getenvDefault("DSTWEB_USER", "admin"), os.Getenv("DSTWEB_PASS")}
+}
+
+// askPassword reads a password from the terminal without showing it. It
+// returns "" if there is no terminal.
+func askPassword(prompt string, out io.Writer) (string, error) {
+	fd := int(os.Stdin.Fd())
+	if !term.IsTerminal(fd) {
+		return "", nil
+	}
+	fmt.Fprint(out, prompt)
+	password, err := term.ReadPassword(fd)
+	fmt.Fprintln(out)
+	return string(password), err
+}
+
+// saveLogin saves the first user in config.yaml, because the service does not
+// get variables. The password comes from the environment, or the user enters it.
+// It returns false if the user does not want a password of their own.
+func saveLogin(l login, ask func(prompt string, out io.Writer) (string, error), out io.Writer) (bool, error) {
+	source := "from DSTWEB_PASS "
+	for attempt := 0; l.password == ""; attempt++ {
+		if attempt == 3 {
+			return false, errors.New("the passwords were different")
+		}
+		source = ""
+		first, err := ask(fmt.Sprintf("New password for the user %s (Enter to keep the default): ", l.username), out)
+		if err != nil || first == "" {
+			return false, err
+		}
+		second, err := ask("Repeat it: ", out)
+		if err != nil {
+			return false, err
+		}
+		if first == second {
+			l.password = first
+		} else {
+			fmt.Fprintln(out, "The passwords are different, please try again.")
+		}
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(l.password), bcrypt.DefaultCost)
+	if err != nil {
+		return false, fmt.Errorf("this password cannot be used: %w", err)
+	}
+	if err := config.AddFirstUser(l.username, string(hash)); err != nil {
+		return false, err
+	}
+	fmt.Fprintf(out, "The password %sof the user %s was saved as a hash in config.yaml.\n", source, l.username)
+	return true, nil
+}
+
+func installService(s *service.Service, l login, ignored []string, out io.Writer) error {
 	cfg, err := config.Load("")
 	if err != nil {
 		return err
 	}
+	if len(cfg.Users) == 0 {
+		saved, err := saveLogin(l, askPassword, out)
+		if err != nil {
+			return err
+		}
+		if saved {
+			if cfg, err = config.Load(""); err != nil {
+				return err
+			}
+		}
+	}
 	addr := resolveListenAddress(cfg, "")
 	defaultLogin := usesDefaultPassword(cfg, defaultPassword)
 	if defaultLogin && !config.IsLocalAddress(addr) {
-		return fmt.Errorf("dstask-web would not start on %s with the default password. Add a user with a passwordHash to config.yaml first, see the README", addr)
+		return fmt.Errorf("dstask-web would not start on %s with the default password. Run the command in a terminal and enter your own", addr)
 	}
 	program, err := os.Executable()
 	if err != nil {
@@ -80,11 +150,11 @@ func installService(s *service.Service, ignored []string, out io.Writer) error {
 	if err := s.Prepare(); err != nil {
 		return err
 	}
-	l, err := listen(addr)
+	listener, err := listen(addr)
 	if err != nil {
 		return fmt.Errorf("%w. End it first, for example dstask-web in a terminal", err)
 	}
-	l.Close()
+	listener.Close()
 	if err := s.Install(program); err != nil {
 		return err
 	}
@@ -97,7 +167,7 @@ func installService(s *service.Service, ignored []string, out io.Writer) error {
 		fmt.Fprintf(out, "These variables do not apply to it, use config.yaml instead: %s\n", strings.Join(ignored, ", "))
 	}
 	if defaultLogin {
-		fmt.Fprintln(out, "Log in as admin with the password admin. To change it, add a user with a passwordHash to config.yaml, see the README.")
+		fmt.Fprintln(out, "Log in as admin with the password admin. To change it, run \"service install\" again in a terminal.")
 	}
 	return nil
 }
