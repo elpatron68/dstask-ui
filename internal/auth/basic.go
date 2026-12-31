@@ -2,12 +2,11 @@ package auth
 
 import (
     "context"
-    "crypto/sha256"
     "errors"
-    "fmt"
     "net/http"
 
     "golang.org/x/crypto/bcrypt"
+    "golang.org/x/crypto/scrypt"
 )
 
 type UserStore interface {
@@ -18,6 +17,9 @@ type UserStore interface {
 }
 
 type InMemoryUserStore struct {
+    // Salt for the fingerprints of plain passwords. Set it before adding users.
+    Salt []byte
+
     // username -> bcrypt hash
     hashes map[string][]byte
     fingerprints map[string]string
@@ -43,8 +45,14 @@ func (s *InMemoryUserStore) AddUserPlain(username, password string) error {
     if err != nil {
         return err
     }
+    // bcrypt uses a new salt each time, so its hash would end all sessions with
+    // each restart. This one must be slow, too, to protect weak passwords.
+    fingerprint, err := scrypt.Key([]byte(password), append([]byte(username+"\x00"), s.Salt...), 1<<15, 8, 1, 32)
+    if err != nil {
+        return err
+    }
     s.hashes[username] = hash
-    s.fingerprints[username] = fmt.Sprintf("%x", sha256.Sum256([]byte(password)))
+    s.fingerprints[username] = string(fingerprint)
     return nil
 }
 
