@@ -171,7 +171,7 @@ th.act{width:150px}
 .notes-content table th{background:var(--subtle);font-weight:600}
 .hovercard{display:inline-block;position:relative}
 .hovercard .label{cursor:help;padding:0 2px}
-.hovercard .card{display:none;position:absolute;top:1.2em;left:0;z-index:9999;background:var(--bg);border:1px solid var(--border);box-shadow:0 8px 24px var(--shadow);border-radius:6px;max-width:min(90vw,520px);max-height:50vh;overflow:auto;padding:8px}
+.hovercard .card{display:none;position:absolute;top:1.2em;left:0;z-index:9999;background:var(--bg);border:1px solid var(--border);box-shadow:0 8px 24px var(--shadow);border-radius:6px;box-sizing:border-box;width:max-content;max-width:min(90vw,520px);max-height:50vh;overflow:auto;overflow-wrap:break-word;padding:8px}
 .hovercard:hover .card{display:block}
 </style>
 </head><body>
@@ -184,6 +184,15 @@ th.act{width:150px}
   document.addEventListener('click', function(e){ closeMenus(e.target.closest('details.menu')); });
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape') { closeMenus(null); } });
 })();
+// Keeps the notes popup inside the window
+document.addEventListener('mouseover', function(e){
+  const hover = e.target.closest('.hovercard');
+  if(!hover) return;
+  const card = hover.querySelector('.card');
+  card.style.left = '0';
+  const over = card.getBoundingClientRect().right + 8 - document.documentElement.clientWidth;
+  if(over > 0) card.style.left = -over + 'px';
+});
 </script>
 <div id="music-player" hidden>
   <button type="button" id="mp-play" title="Play/Pause">▶️</button>
