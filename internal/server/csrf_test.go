@@ -68,6 +68,7 @@ func TestMutatingRoutesRejectCrossOrigin(t *testing.T) {
 		{"POST", "/sources/1/remove"},
 		{"POST", "/sources/1/certificate"},
 		{"POST", "/sources/1/login"},
+		{"POST", "/sources/1/fields"},
 		{"POST", "/login"},
 		{"POST", "/logout"},
 		{"PUT", "/music/map"},

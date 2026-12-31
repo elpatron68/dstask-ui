@@ -5,6 +5,7 @@ import (
 	stdlog "log"
 	"net/http"
 	"os"
+	"path/filepath"
 
 	"github.com/elpatron68/dstask-ui/internal/auth"
 	"github.com/elpatron68/dstask-ui/internal/config"
@@ -12,6 +13,7 @@ import (
 	applog "github.com/elpatron68/dstask-ui/internal/log"
 	"github.com/elpatron68/dstask-ui/internal/music"
 	"github.com/elpatron68/dstask-ui/internal/server"
+	"github.com/elpatron68/dstask-ui/internal/source"
 )
 
 func main() {
@@ -97,7 +99,10 @@ func main() {
 		applog.Warnf("sources are not available: %v", err)
 	} else {
 		srv.UseDataDir(dir)
-		go srv.RunSources()
+		go func() {
+			source.LoadPlugins(filepath.Join(dir, "plugins"), cfg.Plugins)
+			srv.RunSources()
+		}()
 	}
 
 	stdlog.Printf("dstask web UI listening on %s", listenAddr)
