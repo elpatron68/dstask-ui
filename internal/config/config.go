@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -165,6 +166,9 @@ func ResolveHomeForUsername(cfg *Config, username string) (string, bool) {
 
 	// Expand ~ und Umgebungsvariablen
 	p = expandUserPath(p)
+	if runtime.GOOS == "windows" {
+		p = expandPercent(p)
+	}
 	p = os.ExpandEnv(p)
 	p = filepath.Clean(p)
 
@@ -184,16 +188,6 @@ func expandUserPath(path string) string {
 	if strings.HasPrefix(path, "~") {
 		// Nur direktes ~ oder ~/...
 		if len(path) == 1 || path[1] == '/' || path[1] == '\\' {
-			// Plattformübergreifend: Unter Windows erlauben wir "%USERPROFILE%" Auflösung,
-			// sodass die Konfiguration mit "~/..." portabel bleibt.
-			if runtime.GOOS == "windows" {
-				// Ersetze ~ durch %USERPROFILE% und lasse os.ExpandEnv später auflösen
-				// Entferne führenden ~ und eventuellen Separator
-				tail := strings.TrimPrefix(path, "~")
-				tail = strings.TrimPrefix(tail, "/")
-				tail = strings.TrimPrefix(tail, "\\")
-				return filepath.Join("%USERPROFILE%", tail)
-			}
 			if home, err := os.UserHomeDir(); err == nil && home != "" {
 				// Ersetze nur das führende ~
 				return filepath.Join(home, strings.TrimPrefix(path, "~"))
@@ -201,4 +195,17 @@ func expandUserPath(path string) string {
 		}
 	}
 	return path
+}
+
+var percentVariable = regexp.MustCompile(`%[A-Za-z_][A-Za-z0-9_]*%`)
+
+// expandPercent replaces variables in the notation of Windows, such as
+// %USERPROFILE%. os.ExpandEnv only knows $USERPROFILE.
+func expandPercent(path string) string {
+	return percentVariable.ReplaceAllStringFunc(path, func(name string) string {
+		if value, ok := os.LookupEnv(strings.Trim(name, "%")); ok {
+			return value
+		}
+		return name
+	})
 }
