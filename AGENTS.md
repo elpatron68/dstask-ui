@@ -16,7 +16,7 @@ staticcheck ./...                             # enforced in CI
 ```
 
 Run build, tests, vet and staticcheck before calling a change done. CI tests on
-Linux, macOS and Windows with Go 1.26, which also builds the releases, plus Linux
+Linux, Windows and macOS (only on `master`, not for pull requests) with Go 1.26, which also builds the releases, plus Linux
 with **Go 1.25**, the minimum version in `go.mod`: do not use newer language or
 library features, and no dependencies that need a newer Go. `govulncheck ./...` shows whether
 known vulnerabilities concern the app.

@@ -66,7 +66,7 @@ The same applies to sources: completing an imported task closes the real issue. 
 5. Update the `README.md` if endpoints, settings or the behaviour change.
 6. Open a pull request against `master`, and describe what changes for users and how you tested it.
 
-CI runs the tests on Linux, macOS and Windows, and on Linux also with Go 1.25, so do not use newer features of Go. The macOS test can wait a long time for a computer.
+CI runs the tests on Linux and Windows, and on Linux also with Go 1.25, so do not use newer features of Go. The tests on macOS only run after the merge, because computers for them are scarce. If your change concerns macOS, please test it there and say so in the pull request.
 
 [AGENTS.md](AGENTS.md) describes the structure of the code, the conventions and known pitfalls. It is written for coding agents, but is just as useful for people.
 
