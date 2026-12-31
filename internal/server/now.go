@@ -53,6 +53,8 @@ form{margin:0}
 <script>
 (function(){
   document.cookie = 'flash=; Max-Age=0; path=/';
+  // Browsers only offer this with HTTPS, and on the computer itself
+  if (navigator.serviceWorker) navigator.serviceWorker.register('/sw.js', { scope: '/now' }).catch(()=>{});
   const offline = document.getElementById('offline');
   let submitting = false, wakeLock = null;
   document.addEventListener('submit', ()=>{ submitting = true; });
@@ -96,7 +98,8 @@ func (s *Server) handleNow(w http.ResponseWriter, r *http.Request) {
 
 	res := s.runner.Run(username, 5*time.Second, "show-open")
 	if err := resultError(res); err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		// Not 502, which the service worker takes for an app that is not running
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	tasks, _ := decodeTasksJSONFlexible(res.Stdout)

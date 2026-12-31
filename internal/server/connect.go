@@ -108,7 +108,11 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	username, _ := auth.UsernameFromRequest(r)
 	addresses := s.appAddresses(r)
 	data := map[string]any{"User": username, "Addresses": addresses, "Active": "connect", "Flash": s.getFlash(r)}
-	if len(addresses) > 0 {
+	if s.userStore.CheckPassword(username, "admin") {
+		// The app refuses this password on a network address, but it does not
+		// notice a proxy or VPN in front of it
+		data["DefaultPassword"] = true
+	} else if len(addresses) > 0 {
 		selected := addresses[0]
 		for _, a := range addresses {
 			if a.Base == r.URL.Query().Get("address") {
@@ -133,13 +137,19 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 <ul>{{range .Addresses}}<li>{{if eq .Base $.Selected}}<strong>{{.Base}}</strong>{{else}}<a href="/connect?address={{.Base}}">{{.Base}}</a>{{end}} ({{.Name}})</li>{{end}}</ul>{{end}}
 <p>The phone must be in the same network, and the firewall of this computer must allow the connection.
 {{if .Insecure}}The connection is not encrypted, so only use it in a network that you trust.{{end}}</p>
+<h3>Install as app</h3>
+{{if .Insecure}}<p>With HTTPS, for example through Tailscale, phones can install the second screen as an app and keep the display on. The README describes how. On an iPhone, "Share" → "Add to Home Screen" also works without HTTPS.</p>
+{{else}}<ul><li>Android: open the menu of Chrome and choose "Install app" or "Add to home screen".</li><li>iPhone and iPad: choose "Share" → "Add to Home Screen". The app may ask you to log in once more.</li></ul>{{end}}
+{{else if .DefaultPassword}}<div class="flash warning">Set your own password first. With the default password, everybody in your network or VPN could log in.</div>
+<p>Restart the app with a new password, for example in PowerShell:</p>
+<pre>$env:DSTWEB_PASS = "your-own-password"</pre>
 {{else}}<p>The app is only available on this computer, so a phone cannot open it. To change that, restart the app with your own password and a network address:</p>
 <p>Windows (PowerShell):</p>
 <pre>$env:DSTWEB_PASS = "your-own-password"
 .\dstask-web.exe -listen :8080</pre>
 <p>Linux and macOS:</p>
 <pre>DSTWEB_PASS=your-own-password ./dstask-web -listen :8080</pre>
-<p>Then open this page again. The connection is not encrypted, so only do this in a network that you trust.</p>{{end}}`))
+<p>Then open this page again. The connection is not encrypted, so only do this in a network that you trust. The README describes how to use HTTPS with Tailscale instead.</p>{{end}}`))
 	data["ShowCmdLog"], data["CmdEntries"], data["MoreURL"], data["CanShowMore"], data["ReturnURL"] = s.footerData(r, username)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = t.Execute(w, data)

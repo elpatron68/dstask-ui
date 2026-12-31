@@ -560,10 +560,6 @@ function dstaskFlash(){
 
 func (s *Server) routes() {
 	// Favicon
-	s.mux.HandleFunc("/favicon.svg", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8")
-		_, _ = w.Write([]byte(faviconSVG))
-	})
 	s.mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/favicon.svg", http.StatusMovedPermanently)
 	})
@@ -2511,13 +2507,16 @@ func (s *Server) getFlash(r *http.Request) *flash {
 func (s *Server) UseSessionKey(key []byte) { s.sessions.Key = key }
 
 func (s *Server) Handler() http.Handler {
-	// Everything except /healthz and /login requires authentication
+	// Everything except /healthz, /login and publicFiles requires authentication
 	protected := http.NewServeMux()
 	protected.HandleFunc("/", s.mux.ServeHTTP)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/healthz" {
 			s.mux.ServeHTTP(w, r)
+			return
+		}
+		if servePublicFile(w, r) {
 			return
 		}
 		if r.URL.Path == "/login" {

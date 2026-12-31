@@ -27,7 +27,7 @@ a{color:var(--link)}
 .flash.warning{background:var(--yellow);border-color:var(--yellowline);color:var(--yellowfg)}
 `
 
-const touchHead = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>dstask</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>` + themeCSS + touchCSS
+const touchHead = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>dstask</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="dstask"><meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)"><style>` + themeCSS + touchCSS
 
 var loginTemplate = template.Must(template.New("login").Parse(touchHead + `label{display:block;margin:12px 0}
 input{display:block;width:100%;margin-top:4px}

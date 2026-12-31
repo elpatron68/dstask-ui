@@ -33,6 +33,7 @@ and macOS 26 refuses to start them.
 | `internal/server/taskmusic.go` | Station of a task: saving from the forms, player tokens |
 | `internal/server/autosync.go` | Background sync after changes, reports failures once |
 | `internal/server/now.go`, `connect.go`, `login.go` | Second screen for phones, QR code, login page |
+| `internal/server/pwa.go` | Manifest, icons and service worker of the second screen; files served without login |
 | `internal/server/navigation.go` | Replaces only `#page` while music plays, so that the player survives |
 | `internal/server/filter.go` | Turns the filter form into dstask operators; dstask does the filtering |
 | `internal/server/taskedit.go` | Turns edit forms into `dstask modify` operators and field changes |

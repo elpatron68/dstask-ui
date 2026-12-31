@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elpatron68/dstask-ui/internal/auth"
 	"github.com/elpatron68/dstask-ui/internal/config"
 )
 
@@ -57,15 +58,23 @@ func TestLogin(t *testing.T) {
 
 func TestConnectPage(t *testing.T) {
 	s := newTestServer(t)
+	password := "admin"
 	page := func(host, query string) string {
 		req := httptest.NewRequest(http.MethodGet, "/connect"+query, nil)
 		req.Host = host
-		req.SetBasicAuth("admin", "admin")
+		req.SetBasicAuth("admin", password)
 		rr := httptest.NewRecorder()
 		s.Handler().ServeHTTP(rr, req)
 		return rr.Body.String()
 	}
 	s.ListenAddr = config.DefaultListen
+	if body := page("pc.example", ""); strings.Contains(body, "<svg class=\"qr\"") || !strings.Contains(body, "Set your own password first") {
+		t.Error("QR code with the default password")
+	}
+	password = "own"
+	if err := s.userStore.(*auth.InMemoryUserStore).AddUserPlain("admin", password); err != nil {
+		t.Fatal(err)
+	}
 	if body := page("localhost:8080", ""); strings.Contains(body, "<svg class=\"qr\"") || !strings.Contains(body, "only available on this computer") {
 		t.Error("QR code for an app that phones cannot reach")
 	}
