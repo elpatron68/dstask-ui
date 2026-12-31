@@ -56,15 +56,22 @@ type Config struct {
 type Type struct {
 	ID, Name, ServerHint, TokenHint string
 	NeedsServer                     bool
-	open                            func(Config) (Provider, error)
+	// Servers are well-known servers, the first one is the default
+	Servers   []string
+	TokenPath string // page of a server for creating access tokens
+	open      func(Config) (Provider, error)
 }
 
 // Types lists the available kinds of sources.
 var Types = []Type{
-	{ID: "github", Name: "GitHub", ServerHint: "only for GitHub Enterprise",
-		TokenHint: "Personal access token. To close issues, it needs write access to issues.", open: newGitHub},
-	{ID: "gitea", Name: "Gitea, Forgejo or Codeberg", ServerHint: "such as https://codeberg.org", NeedsServer: true,
-		TokenHint: "Access token with read access to repositories and write access to issues.", open: newGitea},
+	{ID: "github", Name: "GitHub", ServerHint: "Only for GitHub Enterprise, otherwise leave it empty.",
+		TokenHint: "Under \"Repository access\", select your repositories; the permission for issues is already filled in. Note the expiration date.",
+		Servers:   []string{"https://github.com"},
+		TokenPath: "/settings/personal-access-tokens/new?name=dstask-web&description=Import+issues+as+tasks&issues=write", open: newGitHub},
+	{ID: "gitea", Name: "Gitea, Forgejo or Codeberg", ServerHint: "Such as https://codeberg.org.", NeedsServer: true,
+		TokenHint: "Under \"Select permissions\", choose \"Read\" for repositories and \"Read and write\" for issues.",
+		Servers:   []string{"https://codeberg.org", "https://gitea.com"},
+		TokenPath: "/user/settings/applications", open: newGitea},
 }
 
 // TypeOf returns the type of a source, or nil.
@@ -98,6 +105,18 @@ func (c Config) Name() string {
 		return t.Name
 	}
 	return c.Type
+}
+
+// TokenURL returns the page for creating an access token, or "".
+func (c Config) TokenURL() string {
+	t := TypeOf(c.Type)
+	if t == nil {
+		return ""
+	}
+	if c.Server == "" {
+		return t.Servers[0] + t.TokenPath
+	}
+	return c.Server + t.TokenPath
 }
 
 // Key identifies the service. It is the same on all computers of the user.

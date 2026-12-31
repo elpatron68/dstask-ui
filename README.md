@@ -141,8 +141,8 @@ The computer must be on. If it cannot be reached, the installed app says so and 
 ### Sources: issues as tasks
 "More" → "Sources" imports the open issues that are assigned to you from **GitHub** and from **Gitea, Forgejo or Codeberg**. The app checks them every 15 minutes and after you complete a task.
 
-1. Create an access token:
-   - GitHub: "Settings" → "Developer settings" → "Personal access tokens". A fine-grained token needs "Issues: Read and write" for your repositories; it only covers repositories of one owner. A classic token needs the scope `repo`, or `public_repo` for public repositories only.
+1. Create an access token. The page "Sources" links to the right place:
+   - GitHub: the link opens a form with the permission already filled in. A fine-grained token needs "Issues: Read and write" for your repositories; it only covers repositories of one owner. A classic token needs the scope `repo`, or `public_repo` for public repositories only.
    - Gitea, Forgejo, Codeberg: "Settings" → "Applications", with read access to repositories and write access to issues.
 2. Enter it under "Sources". You see a preview first; nothing is changed before you confirm it.
 

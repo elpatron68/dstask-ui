@@ -315,6 +315,12 @@ func TestDstask_Sources(t *testing.T) {
 
 	// The token must not leave its file
 	page := getAsAdmin(s.Handler(), "/sources").Body.String()
+	for _, link := range []string{"https://github.com/settings/personal-access-tokens/new?name=dstask-web&amp;description=Import&#43;issues&#43;as&#43;tasks&amp;issues=write",
+		"https://codeberg.org/user/settings/applications", forge.URL + "/user/settings/applications"} {
+		if !strings.Contains(page, `href="`+link+`"`) {
+			t.Errorf("link %s missing", link)
+		}
+	}
 	grep, _ := exec.Command("git", "-C", repo, "log", "--all", "-p").Output()
 	if strings.Contains(page, fakeToken) || strings.Contains(string(grep), fakeToken) || !strings.Contains(page, "Latest sync") {
 		t.Errorf("token visible or status missing: %s", regexp.MustCompile(`(?s)<h2>Sources.*?</section>`).FindString(page))

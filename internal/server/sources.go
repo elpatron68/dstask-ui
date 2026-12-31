@@ -458,18 +458,43 @@ const sourcesTemplate = `<h2>Sources</h2>
 </div>
 <form method="post" action="/sources/{{.ID}}/close" style="margin-top:8px"><label><input type="checkbox" name="close" value="1" {{if .Close}}checked{{end}}> Close issues in the source when I complete their tasks</label> <button type="submit">Save</button></form>
 <details style="margin-top:8px"><summary>Replace access token</summary>
-<form method="post" action="/sources/{{.ID}}/token"><input type="password" name="token" required autocomplete="off" aria-label="New access token"> <button type="submit">Save</button></form></details>
+<form method="post" action="/sources/{{.ID}}/token"><input type="password" name="token" required autocomplete="off" aria-label="New access token"> <button type="submit">Save</button></form>
+<p>{{with .TokenURL}}<a href="{{.}}" target="_blank" rel="noopener noreferrer">Create a token</a>{{end}}</p></details>
 </section>{{end}}
 <h3>Add source</h3>
-<form method="post" action="/sources">
+<form method="post" action="/sources" id="add-source">
 <div><label>Type:<br><select name="type">{{range .Types}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label></div>
-<div><label>Server:<br><input name="server" size="40" autocomplete="off" placeholder="https://"></label><br>
-<small>{{range .Types}}{{.Name}}: {{.ServerHint}}. {{end}}</small></div>
-<div><label>Access token:<br><input type="password" name="token" size="40" required autocomplete="off"></label><br>
-<small>{{range .Types}}{{.Name}}: {{.TokenHint}} {{end}}The token is stored on this computer only, in <code>~/.dstask-ui/sources.yaml</code>.</small></div>
+<div><label>Server:<br><input name="server" size="40" autocomplete="off" placeholder="https://"></label></div>
+<div><label>Access token:<br><input type="password" name="token" size="40" required autocomplete="off"></label></div>
+{{range .Types}}{{$type := .}}<div class="source-help" data-type="{{.ID}}" data-path="{{.TokenPath}}" style="margin:8px 0;padding:8px 12px;border-left:3px solid var(--accent);background:var(--subtle)">
+<strong>{{.Name}}</strong><br>Server: {{.ServerHint}}<br>
+Create a token: {{range $i, $server := .Servers}}{{if $i}} · {{end}}<a href="{{$server}}{{$type.TokenPath}}" target="_blank" rel="noopener noreferrer">{{$server}}</a>{{end}}<span class="own" hidden> · <a target="_blank" rel="noopener noreferrer"></a></span><br>
+{{.TokenHint}}</div>{{end}}
+<p><small>The token is stored on this computer only, in <code>~/.dstask-ui/sources.yaml</code>.</small></p>
 <div><label><input type="checkbox" name="close" value="1" checked> Close issues in the source when I complete their tasks</label></div>
 <div style="margin-top:8px"><button type="submit">Connect and show preview</button></div>
-</form>`
+</form>
+<script>
+(function(){
+  // Shows the help for the selected type, with a link to the entered server
+  const form = document.getElementById('add-source');
+  const update = ()=>{
+    let server = form.server.value.trim();
+    if (server && !server.includes('://')) server = 'https://' + server;
+    let url = null;
+    try { url = new URL(server); } catch (e) {}
+    document.querySelectorAll('.source-help').forEach(help=>{
+      help.hidden = help.dataset.type !== form.type.value;
+      const own = help.querySelector('.own'), link = own.querySelector('a');
+      const base = url && /^https?:$/.test(url.protocol) && url.hostname ? url.origin + url.pathname.replace(/\/+$/, '') : '';
+      own.hidden = !base || Array.from(help.querySelectorAll('a')).some(a=>a !== link && a.textContent === base);
+      if (base) { link.href = base + help.dataset.path; link.textContent = base; }
+    });
+  };
+  form.addEventListener('input', update);
+  update();
+})();
+</script>`
 
 const sourcePreviewTemplate = `<h2>Preview: {{.Source.Name}}</h2>
 {{if .Error}}<div class="flash error">{{.Error}}</div>
