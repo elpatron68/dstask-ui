@@ -26,8 +26,12 @@ func newGitHub(c Config) (Provider, error) {
 	if c.Server != "" && c.Server != "https://github.com" {
 		base = c.Server + "/api/v3"
 	}
+	client, err := c.client(httpClient)
+	if err != nil {
+		return nil, err
+	}
 	return &forge{
-		api: apiClient{base: base, header: map[string]string{
+		api: apiClient{client: client, base: base, header: map[string]string{
 			"Authorization": "Bearer " + c.Token, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}},
 		repos:    c.Repos,
 		assigned: "/issues?filter=assigned&state=open&per_page=100",
@@ -40,8 +44,12 @@ func newGitea(c Config) (Provider, error) {
 	if c.Server == "" {
 		return nil, errors.New("the server address is missing")
 	}
+	client, err := c.client(httpClient)
+	if err != nil {
+		return nil, err
+	}
 	return &forge{
-		api:      apiClient{base: c.Server + "/api/v1", header: map[string]string{"Authorization": "token " + c.Token}},
+		api:      apiClient{client: client, base: c.Server + "/api/v1", header: map[string]string{"Authorization": "token " + c.Token}},
 		repos:    c.Repos,
 		assigned: "/repos/issues/search?assigned=true&type=issues&state=open&limit=50",
 		open:     "?type=issues&state=open&limit=50",
