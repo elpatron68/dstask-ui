@@ -76,7 +76,7 @@ Then open <http://localhost:8080/> and log in. Without `DSTWEB_PASS`, the passwo
 - **[Radio stations](#radio-stations)**: a station for each task, which starts and stops with it
 - **[Sync](#sync)** with a Git remote after every change, including the stations
 - **[Second screen](#second-screen)**: active and next tasks on a phone or tablet, which can install it as an app
-- **[Sources](#sources-issues-and-tasks-of-other-apps)**: import issues from GitHub, Gitea, Forgejo and Codeberg, and tasks from CalDAV servers such as OpenTodo or Nextcloud
+- **[Sources](#sources-issues-and-tasks-of-other-apps)**: import issues from GitHub, GitLab, Gitea, Forgejo and Codeberg, and tasks from CalDAV servers such as OpenTodo or Nextcloud
 - **Several users**, each with their own task repository if you [configure](#configuration) it
 - **Command log**: the footer shows the latest dstask commands
 - Dark mode, following the setting of your system
@@ -119,10 +119,11 @@ With HTTPS, a phone can install the second screen as an app and keeps the displa
 The computer must be on. If it cannot be reached, the installed app says so and reconnects by itself.
 
 ## Sources: issues and tasks of other apps
-"More" → "Sources" imports open issues from **GitHub** and from **Gitea, Forgejo or Codeberg**, and tasks from **CalDAV** servers such as **OpenTodo** or **Nextcloud Tasks**. By default, only issues assigned to you are imported; you can also select repositories to import all of their issues. The app checks them every 15 minutes and after you complete a task.
+"More" → "Sources" imports open issues from **GitHub**, **GitLab** and **Gitea, Forgejo or Codeberg**, and tasks from **CalDAV** servers such as **OpenTodo** or **Nextcloud Tasks**. By default, only issues assigned to you are imported; you can also select repositories to import all of their issues. The app checks them every 15 minutes and after you complete a task.
 
 1. Create an access token. The page "Sources" links to the right place:
    - GitHub: the link opens a form with the permission already filled in. A fine-grained token needs "Issues: Read and write" for your repositories; it only covers repositories of one owner. A classic token needs the scope `repo`, or `public_repo` for public repositories only.
+   - GitLab: the link opens a form with the scope `api` already filled in. If you do not want to close issues from here, `read_api` is sufficient.
    - Gitea, Forgejo, Codeberg: "Settings" → "Applications", with read access to repositories and write access to issues.
    - OpenTodo: the owner switches on CalDAV under "Settings" → "Integrations" → "Calendars" → "CalDAV apps". Create an app password there; the user name is your email address. You can restrict the password to some of your lists.
    - Nextcloud: "Settings" → "Security" → "Create new app password".
@@ -284,7 +285,7 @@ go build -o bin/dstask-web ./cmd/dstask-web
 ## Roadmap / Next steps
 
 - Optional OIDC auth (e.g., Azure AD)
-- Google Tasks as a source
+- Google Tasks and Microsoft To Do as sources
 - Plugins for further sources
 - Extended batch actions (add/remove tags, set priority/project/due)
 - Help page (display `usage.md` in app)

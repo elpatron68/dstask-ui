@@ -109,11 +109,21 @@ func (c apiClient) do(ctx context.Context, method, path string, in, out any) err
 		return err
 	}
 	if res.StatusCode < 200 || res.StatusCode > 299 {
+		// GitLab uses several fields, and message is not always a text
 		var answer struct {
-			Message string `json:"message"`
+			Message     any    `json:"message"`
+			Description string `json:"error_description"`
+			Error       any    `json:"error"`
 		}
 		_ = json.Unmarshal(data, &answer)
-		return &statusError{res.StatusCode, shorten(strings.Join(strings.Fields(answer.Message), " "), 200)}
+		message, _ := answer.Message.(string)
+		if message == "" {
+			message = answer.Description
+		}
+		if message == "" {
+			message, _ = answer.Error.(string)
+		}
+		return &statusError{res.StatusCode, shorten(strings.Join(strings.Fields(message), " "), 200)}
 	}
 	if len(data) > maxResponse {
 		return errors.New("the answer of the server is too large")

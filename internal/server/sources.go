@@ -297,7 +297,7 @@ func (s *Server) addSource(w http.ResponseWriter, r *http.Request, username stri
 		fail(errors.New("please enter the server address"))
 		return
 	}
-	if t.ID == "github" && (server == "https://github.com" || server == "https://api.github.com") {
+	if t.ID == "github" && server == "https://api.github.com" || !t.NeedsServer && server == t.Servers[0] {
 		server = ""
 	}
 	random := make([]byte, 6)
