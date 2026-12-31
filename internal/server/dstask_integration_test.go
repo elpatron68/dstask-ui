@@ -22,6 +22,12 @@ func newDstaskServer(t *testing.T) (h http.Handler, post func(path string, form 
 
 func newDstaskServerIn(t *testing.T, home string) (h http.Handler, post func(path string, form url.Values), run func(args ...string) string) {
 	t.Helper()
+	s, post, run := newDstaskTestServer(t, home)
+	return s.Handler(), post, run
+}
+
+func newDstaskTestServer(t *testing.T, home string) (s *Server, post func(path string, form url.Values), run func(args ...string) string) {
+	t.Helper()
 	bin := os.Getenv("DSTWEB_DSTASK_BIN")
 	if bin == "" {
 		bin = "dstask"
@@ -45,8 +51,8 @@ func newDstaskServerIn(t *testing.T, home string) (h http.Handler, post func(pat
 	if out, err := exec.Command("git", "init", repo).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v: %s", err, out)
 	}
-	s := newTestServerWithStub(t, bin, home)
-	h = s.Handler()
+	s = newTestServerWithStub(t, bin, home)
+	h := s.Handler()
 	post = func(path string, form url.Values) {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
@@ -71,7 +77,7 @@ func newDstaskServerIn(t *testing.T, home string) (h http.Handler, post func(pat
 		}
 		return res.Stdout
 	}
-	return h, post, run
+	return s, post, run
 }
 
 func getAsAdmin(h http.Handler, path string) *httptest.ResponseRecorder {

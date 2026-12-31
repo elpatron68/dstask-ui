@@ -15,6 +15,7 @@ const networkTimeout = 60 * time.Second
 // PrepareSync records changed stations and makes the first dstask sync
 // possible, which needs a commit and an upstream branch.
 func (r *Runner) PrepareSync(username string) error {
+	defer r.Lock(username)()
 	if _, err := r.git(username, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"); err != nil {
 		if err := r.prepareFirstSync(username); err != nil {
 			return err

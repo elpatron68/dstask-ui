@@ -27,13 +27,15 @@ type UIConfig struct {
 }
 
 type Config struct {
-	DstaskBin   string            `yaml:"dstaskBin"`
-	Listen      string            `yaml:"listen"` // listen address (e.g., "127.0.0.1:8080", or ":8080" for all networks)
-	Users       []UserConfig      `yaml:"users"`
-	Repos       map[string]string `yaml:"repos"` // username -> path to ~/.dstask or home dir
-	Logging     LoggingConfig     `yaml:"logging"`
-	UI          UIConfig          `yaml:"ui"`
-	GitAutoSync bool              `yaml:"gitAutoSync"`
+	DstaskBin string            `yaml:"dstaskBin"`
+	Listen    string            `yaml:"listen"` // listen address (e.g., "127.0.0.1:8080", or ":8080" for all networks)
+	Users     []UserConfig      `yaml:"users"`
+	Repos     map[string]string `yaml:"repos"` // username -> path to ~/.dstask or home dir
+	Logging   LoggingConfig     `yaml:"logging"`
+	UI        UIConfig          `yaml:"ui"`
+	// AutoSync syncs after every change if there is a remote. It replaces gitAutoSync,
+	// which earlier versions wrote as false to every new configuration file.
+	AutoSync bool `yaml:"autoSync"`
 	// DstaskAutoUpdate installs a suitable dstask at startup if it is missing or too old
 	DstaskAutoUpdate bool `yaml:"dstaskAutoUpdate"`
 }
@@ -43,13 +45,13 @@ const DefaultListen = "127.0.0.1:8080"
 
 func Default() *Config {
 	return &Config{
-		DstaskBin:   defaultDstaskBin(),
-		Listen:      DefaultListen,
-		Users:       []UserConfig{},
-		Repos:       map[string]string{},
-		Logging:     LoggingConfig{Level: "info"},
-		UI:          UIConfig{ShowCommandLog: true, CommandLogMax: 200},
-		GitAutoSync: false,
+		DstaskBin: defaultDstaskBin(),
+		Listen:    DefaultListen,
+		Users:     []UserConfig{},
+		Repos:     map[string]string{},
+		Logging:   LoggingConfig{Level: "info"},
+		UI:        UIConfig{ShowCommandLog: true, CommandLogMax: 200},
+		AutoSync:  true,
 
 		DstaskAutoUpdate: true,
 	}
@@ -146,9 +148,9 @@ func applyEnvOverrides(cfg *Config) {
 	}
 	if v := os.Getenv("DSTWEB_GIT_AUTOSYNC"); v != "" {
 		if v == "1" || strings.EqualFold(v, "true") {
-			cfg.GitAutoSync = true
+			cfg.AutoSync = true
 		} else if v == "0" || strings.EqualFold(v, "false") {
-			cfg.GitAutoSync = false
+			cfg.AutoSync = false
 		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/elpatron68/dstask-ui/internal/config"
@@ -18,7 +19,8 @@ import (
 )
 
 type Runner struct {
-	cfg *config.Config
+	cfg   *config.Config
+	locks sync.Map // see Lock
 }
 
 func NewRunner(cfg *config.Config) *Runner {
@@ -104,6 +106,9 @@ func (r *Runner) RunWithStdin(username string, timeout time.Duration, stdin stri
 // Run führt dstask mit gegebenen Argumenten für einen Benutzer aus.
 // timeout bestimmt die maximale Laufzeit.
 func (r *Runner) Run(username string, timeout time.Duration, args ...string) Result {
+	if changesRepo(args) {
+		defer r.Lock(username)()
+	}
 	return r.run(username, timeout, nil, args...)
 }
 
@@ -211,6 +216,7 @@ func (r *Runner) UpdateTaskFields(username, uuid string, fields map[string]strin
 	if !uuidRe.MatchString(uuid) {
 		return errors.New("invalid task UUID")
 	}
+	defer r.Lock(username)()
 	repoDir, err := r.RepoDirForUser(username)
 	if err != nil {
 		return err

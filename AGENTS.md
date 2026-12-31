@@ -31,6 +31,7 @@ and macOS 26 refuses to start them.
 | `internal/server/actions.go` | Arguments for task actions, history page, undo |
 | `internal/server/links.go` | Links from tasks, tags and projects to the edit page and filtered lists |
 | `internal/server/taskmusic.go` | Station of a task: saving from the forms, player tokens |
+| `internal/server/autosync.go` | Background sync after changes, reports failures once |
 | `internal/server/navigation.go` | Replaces only `#page` while music plays, so that the player survives |
 | `internal/server/filter.go` | Turns the filter form into dstask operators; dstask does the filtering |
 | `internal/server/taskedit.go` | Turns edit forms into `dstask modify` operators and field changes |
@@ -50,7 +51,7 @@ HTML, CSS and JS are Go string templates. There is no frontend build step; keep 
   never through a shell. It sets `HOME`/`USERPROFILE` to select the user's repo.
 - Get the user with `auth.UsernameFromRequest(r)`; never take it from request input.
 - Check `Err`, `ExitCode` and `TimedOut` on every `Result`.
-- After a successful task mutation call `s.autoSync(username)`. Record commands
+- After every successful change of tasks, templates or stations call `s.autoSync(username)`. Record commands
   for the footer with `s.cmdStore.Append`.
 - After a POST: `s.setFlash(...)`, then redirect with `http.StatusSeeOther`.
 - Use `html/template` escaping. Return `template.HTML` only for sanitized content.
@@ -90,6 +91,9 @@ HTML, CSS and JS are Go string templates. There is no frontend build step; keep 
 - dstask can only merge tasks. For the station file, Git calls this program during a sync
   (`merge-stations`, see `internal/dstask/stations.go`), so use `Runner.Sync`, never `Run(…, "sync")`.
   Commits that only contain stations are hidden in the history and not counted by `Runner.Undo`.
+- Syncs run in the background of other requests. Code that writes to the task repository without
+  `Runner.Run` must hold `Runner.Lock`, which is not reentrant. List new writing dstask commands in
+  `changingCommands` (`internal/dstask/autosync.go`).
 - While music plays, pages are exchanged without a reload. Scripts inside `#page` run again each
   time: no global `let`/`const` and no listeners on `document` there.
 - `renderMarkdown` sanitizes the rendered HTML with bluemonday. Keep that step last;
