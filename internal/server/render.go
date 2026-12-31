@@ -233,7 +233,14 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
   function show(results){
     var old = document.getElementById('results');
     var checked = Array.from(old.querySelectorAll('input[name="ids"]:checked')).map(function(c){ return c.value; });
+    var batch = old.querySelector('#batchForm');
     old.replaceWith(results);
+    // Keep what has been entered for the batch action
+    if(batch) batch.querySelectorAll('select, input:not([type="hidden"])').forEach(function(f){
+      var field = results.querySelector('#batchForm [name="' + f.name + '"]');
+      if(field) field.value = f.value;
+    });
+    batchFields();
     results.querySelectorAll('input[name="ids"]').forEach(function(c){ c.checked = checked.indexOf(c.value) >= 0; });
   }
   function load(){
@@ -272,14 +279,30 @@ function askNote(form, label){
   form.note.value = n;
   return true;
 }
+function selectAll(checked){
+  document.querySelectorAll('input[name="ids"]').forEach(function(c){ c.checked = checked; });
+}
+// Show only the fields that the selected batch action uses
+function batchFields(){
+  var form = document.getElementById('batchForm');
+  if (!form) { return; }
+  form.querySelectorAll('[data-actions]').forEach(function(e){
+    var used = e.dataset.actions.split(' ').indexOf(form.elements.action.value) >= 0;
+    e.hidden = !used;
+    e.querySelectorAll('input, select').forEach(function(f){ f.disabled = !used; });
+  });
+}
 </script>
+{{if not .Resolved}}<datalist id="batchTags">{{range .BatchTags}}<option value="{{.}}">{{end}}</datalist>
+<datalist id="batchProjects">{{range .BatchProjects}}<option value="{{.}}">{{end}}</datalist>{{end}}
 {{template "results" .}}
+<script>batchFields();</script>
 {{define "results"}}<div id="results">
 {{if .FilterError}}<div role="alert" style="background:var(--red);border:1px solid var(--redline);color:var(--redfg);padding:8px;margin-bottom:8px;">{{.FilterError}}</div>
 {{else if not .Rows}}<p>No matching tasks.</p>{{end}}
 <table border="1" cellpadding="4" cellspacing="0">
   <thead><tr>
-    {{if not .Resolved}}<th style="width:28px;"></th>
+    {{if not .Resolved}}<th style="width:28px;"><input type="checkbox" aria-label="Select all tasks on this page" title="Select all tasks on this page" onclick="selectAll(this.checked)"/></th>
     <th style="width:48px;" class="wide"><a href="{{.Sort.ID}}">ID</a></th>{{end}}
     <th style="width:80px;" class="wide"><a href="{{.Sort.Status}}">Status</a></th>
     <th><a href="{{.Sort.Summary}}">Summary</a></th>
@@ -325,15 +348,24 @@ function askNote(form, label){
 {{if not .Resolved}}<form id="batchForm" method="post" action="/tasks/batch" style="margin-top:8px;" onsubmit="var action = this.action.value; if ((action === 'remove' || action === 'done') && !confirm('Are you sure you want to ' + action + ' the selected tasks?')) { return false; }">
   <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"/>
   <label>Batch action:
-    <select name="action" id="batchActionSelect">
+    <select name="action" id="batchActionSelect" onchange="batchFields()">
       <option value="start">start</option>
       <option value="stop">stop</option>
       <option value="done">done</option>
       <option value="remove">remove</option>
       <option value="note">note</option>
+      <option value="edit">edit…</option>
     </select>
   </label>
-  <label style="margin-left:8px;">Note: <input name="note" placeholder="for 'note', optional for 'done'"/></label>
+  <label data-actions="note done" style="margin-left:8px;">Note: <input name="note" placeholder="for 'note', optional for 'done'"/></label>
+  <span data-actions="edit" class="batch-edit">
+    <label>Add tags: <input name="addTags" list="batchTags" placeholder="work, urgent" autocomplete="off"/></label>
+    <label>Remove tags: <input name="removeTags" list="batchTags" autocomplete="off"/></label>
+    <label>Project: <input name="project" list="batchProjects" placeholder="name / none" autocomplete="off"/></label>
+    <label>Priority: <select name="priority"><option value="">(unchanged)</option>{{range .Priorities}}<option>{{.Name}}</option>{{end}}</select></label>
+    <label>Due: <input name="due" placeholder="friday / 2027-01-31 / none" autocomplete="off"/></label>
+    <small>Empty fields change nothing.</small>
+  </span>
   <button type="submit" style="margin-left:8px;">Apply</button>
 </form>{{end}}
 {{if .Pagination}}
@@ -485,6 +517,16 @@ function askNote(form, label){
 		w.Header().Set("Cache-Control", "no-store")
 		_ = t.ExecuteTemplate(w, "results", data)
 		return
+	}
+	if tasks, err := s.openTasks(username); err == nil && r.URL.Path != "/resolved" {
+		var tags, projects []string
+		for _, t := range tasks {
+			tags, projects = append(tags, taskTags(t)...), append(projects, str(firstOf(t, "project", "Project")))
+		}
+		slices.Sort(tags)
+		slices.Sort(projects)
+		projects = slices.DeleteFunc(slices.Compact(projects), func(p string) bool { return p == "" })
+		data["BatchTags"], data["BatchProjects"] = slices.Compact(tags), projects
 	}
 	data["ShowCmdLog"], data["CmdEntries"], data["MoreURL"], data["CanShowMore"], data["ReturnURL"] = s.footerData(r, username)
 	data["Flash"], data["Context"] = s.getFlash(r), s.activeContext(r, username)

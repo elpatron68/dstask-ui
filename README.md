@@ -67,6 +67,7 @@ Then open <http://localhost:8080/> and log in. Without `DSTWEB_PASS`, the passwo
 
 - **Task lists**: next, open, active, paused, resolved and unorganised tasks, with sortable columns, priorities, tags and highlighted overdue tasks
 - **Actions**: start, stop, complete (also with a closing note), add notes and remove, for one or several tasks at once
+- **Batch edit**: add and remove tags, and set project, priority and due date of all selected tasks
 - **Create and edit**: summary, project, tags, priority, due date and notes (Markdown)
 - **Filters**: by tag (`+tag`, `-tag`, `+team:*`, `-*` for untagged), project, one or more priorities, due date (overdue, this/next week or month, range, no due date) and text. dstask evaluates them, so they behave as on the command line and are combined with the active context. The list shows the matches while you type. With [sources](#sources-issues-and-tasks-of-other-apps), you can also filter by source. Click a tag or project in a list to filter by it
 - **Context**: show, set and clear it; an active context is shown above the lists
@@ -271,7 +272,7 @@ go build -o bin/dstask-web ./cmd/dstask-web
 - `POST /tasks/{id}/{action}` with action in `{start,stop,done,remove,log,note}`; field `note` is required for `note` and optional for `done`
 - `GET /tasks/{id}/open` (display URLs extracted from task summary/notes)
 - `POST /tasks/submit` (task action by ID)
-- `POST /tasks/batch` (batch actions for selected IDs)
+- `POST /tasks/batch` (apply `action` to the tasks `ids`: `start`, `stop`, `done`, `remove`, `note`, or `edit` with `addTags`, `removeTags`, `project`, `priority` and `due`; `none` removes project or due date)
 - `/music/proxy?url=…` (server-side audio proxy with referer passthrough)
 - `/music/search?q=…` (search for stations)
 - `/music/map` (stations of all tasks)
@@ -315,7 +316,6 @@ go build -o bin/dstask-web ./cmd/dstask-web
 ## Roadmap / Next steps
 
 - Optional OIDC auth (e.g., Azure AD)
-- Extended batch actions (add/remove tags, set priority/project/due)
 - Help page (display `usage.md` in app)
 
 ## Contributing

@@ -131,6 +131,7 @@ details.music summary{cursor:pointer}
 details.music > div{margin:6px 0 0 16px}
 .results{max-height:160px;overflow:auto;margin:6px 0 0 16px;padding:6px 6px 6px 24px;border:1px solid var(--border)}
 .results:empty{display:none}
+.batch-edit:not([hidden]){display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:8px 0}
 .stations{list-style:none;display:flex;flex-wrap:wrap;gap:6px;max-height:160px;overflow:auto;margin:6px 0;padding:0}
 .stations li{display:flex;max-width:100%;border:1px solid var(--border);border-radius:6px;overflow:hidden}
 .stations button{border:none;background:none;color:inherit;font:inherit;cursor:pointer;padding:4px 8px}
@@ -781,55 +782,7 @@ func (s *Server) routes() {
 		applog.Infof("/music/proxy done %s status=%d bytes_sent=%d", raw, resp.StatusCode, total)
 	})
 	// Batch actions
-	s.mux.HandleFunc("/tasks/batch", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-			return
-		}
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "invalid form", http.StatusBadRequest)
-			return
-		}
-		// CSRF validation
-		csrfToken := r.FormValue("csrf_token")
-		if !validateCSRFToken(r, csrfToken) {
-			s.setFlash(w, "error", "Invalid security token. Please refresh the page and try again.")
-			http.Redirect(w, r, "/open?html=1", http.StatusSeeOther)
-			return
-		}
-		ids := r.Form["ids"]
-		action := strings.TrimSpace(r.FormValue("action"))
-		note := strings.TrimSpace(r.FormValue("note"))
-		if len(ids) == 0 || action == "" {
-			http.Error(w, "ids/action required", http.StatusBadRequest)
-			return
-		}
-		username, _ := auth.UsernameFromRequest(r)
-		tasks := s.musicTasks(username, action)
-		var ok, skipped, failed int
-		var changed []string
-		for _, id := range ids {
-			id = strings.TrimSpace(id)
-			if id == "" {
-				continue
-			}
-			if _, err := taskActionArgs(action, id, note); err != nil {
-				skipped++
-			} else if err := s.runTaskAction(username, action, id, note); err != nil {
-				applog.Warnf("batch %s failed for task %s: %v", action, id, err)
-				failed++
-			} else {
-				ok++
-				changed = append(changed, tasks[id])
-			}
-		}
-		msg := fmt.Sprintf("Batch %s: %d ok, %d skipped, %d failed", action, ok, skipped, failed)
-		s.setFlash(w, "info", withMusicToken(s.musicToken(username, action, changed...), msg))
-		if ok > 0 {
-			s.autoSync(username)
-		}
-		http.Redirect(w, r, "/open?html=1", http.StatusSeeOther)
-	})
+	s.mux.HandleFunc("/tasks/batch", s.batchHandler)
 	// Toggle command log visibility via cookie
 	s.mux.HandleFunc("/__cmdlog", func(w http.ResponseWriter, r *http.Request) {
 		show := r.URL.Query().Get("show")
