@@ -873,6 +873,7 @@ func (s *Server) routes() {
 		}
 	})
 	s.mux.HandleFunc("/music/active", s.handleActiveMusic)
+	s.mux.HandleFunc("/music/stations/forget", s.handleForgetStation)
 	s.mux.HandleFunc("/music/tasks/", func(w http.ResponseWriter, r *http.Request) {
 		username, _ := auth.UsernameFromRequest(r)
 		id := strings.TrimPrefix(r.URL.Path, "/music/tasks/")
@@ -1646,7 +1647,7 @@ func (s *Server) routes() {
 		_ = t.Execute(w, map[string]any{
 			"Flash":  s.getFlash(r),
 			"Active": activeFromPath(r.URL.Path), "Projects": projects, "Tags": tags, "Templates": templates, "SelectedTemplate": selectedTemplate,
-			"MusicType": "", "MusicName": "", "MusicURL": "",
+			"MusicName": "", "MusicURL": "", "Stations": s.knownStations(uname),
 			"ShowCmdLog": show, "CmdEntries": entries, "MoreURL": moreURL, "CanShowMore": canMore, "ReturnURL": ret,
 		})
 	})
@@ -1908,10 +1909,10 @@ func (s *Server) routes() {
 			t := template.Must(s.layoutTpl.Clone())
 			// Load existing music mapping for this task
 			mm, _ := s.loadMusic(username)
-			var mtype, mname, murl, mpath string
+			var mname, murl string
 			if mm != nil {
 				if tm, ok := mm.Tasks[str(firstOf(task, "uuid", "UUID"))]; ok {
-					mtype, mname, murl, mpath = tm.Type, tm.Name, tm.URL, tm.Path
+					mname, murl = tm.Name, tm.URL
 				}
 			}
 			_, _ = t.New("content").Parse(`
@@ -2003,10 +2004,9 @@ func (s *Server) routes() {
 				"Tags":               tags,
 				"ExistingTags":       existingTags,
 				"Referer":            referer,
-				"MusicType":          mtype,
 				"MusicName":          mname,
 				"MusicURL":           murl,
-				"MusicPath":          mpath,
+				"Stations":           s.knownStations(uname),
 				"Active":             activeFromPath(r.URL.Path),
 				"ShowCmdLog":         show,
 				"CmdEntries":         entries,

@@ -85,8 +85,10 @@ Then open <http://localhost:8080/> and log in. Without `DSTWEB_PASS`, the passwo
 A task can have a radio station that plays while the task is active.
 
 1. Open "+ New task" or the edit page of a task, and open "Music (radio station)".
-2. Select the type "radio", enter a name and click "Search". The search uses the public directory [Radio Browser](https://www.radio-browser.info/). Select a result, or enter the address of a stream yourself.
+2. Under "Previous stations", select a station that you have used before. Or enter a name and click "Search". The search uses the public directory [Radio Browser](https://www.radio-browser.info/). Select a result, or enter the address of a stream yourself.
 3. Start the task: the player appears at the bottom right. Volume and mute are remembered for each task.
+
+"Remove station from task" removes it when you save. The station stays in the list of previous stations until you click "Remove from this list".
 
 The browser gets the stream through the app (`/music/proxy`), because many stations do not allow a direct connection. If that does not work, it tries a direct connection. The play button offers the station of the active task.
 
@@ -249,6 +251,7 @@ go build -o bin/dstask-web ./cmd/dstask-web
 - `/music/proxy?url=…` (server-side audio proxy with referer passthrough)
 - `/music/search?q=…` (search for stations)
 - `/music/map` (stations of all tasks)
+- `POST /music/stations/forget` (remove the station with the address `url` from the list of previous stations)
 - `/music/active` (GET station of a running task, 204 if there is none)
 - `/music/tasks/{id}` (GET latest mapping, PUT updates from stream player; `{id}` is the UUID or the number of a task)
 - `/templates` (GET list, POST create), `/templates/new` (form), `/templates/{id}/edit` (GET form, POST update), `POST /templates/{id}/delete`

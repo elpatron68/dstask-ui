@@ -92,6 +92,7 @@ HTML, CSS and JS are Go string templates. There is no frontend build step; keep 
   `__MUSIC_STOP__|id=…` tokens, which the layout's JavaScript parses. Change both sides together.
 - Stations belong to task UUIDs, never to task numbers: dstask reuses numbers and assigns them
   separately on each computer. Use `loadMusic` and `updateMusic`, which convert old files.
+- The list of previous stations (`internal/music/stations.go`) hides entries instead of deleting them, because older versions drop the list and merges must survive that.
 - dstask can only merge tasks. For the station file, Git calls this program during a sync
   (`merge-stations`, see `internal/dstask/stations.go`), so use `Runner.Sync`, never `Run(…, "sync")`.
   Commits that only contain stations are hidden in the history and not counted by `Runner.Undo`.

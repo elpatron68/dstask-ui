@@ -34,7 +34,7 @@ func TestSaveTaskMusic(t *testing.T) {
 		return m.Tasks[id]
 	}
 	const u1, u2 = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
-	const radio = "music_type=radio&music_name=A|B&music_url=https://example.com/a"
+	const radio = "music_name=A|B&music_url=https://example.com/a"
 
 	save(u1, radio)
 	if got := station(u1); got.URL != "https://example.com/a" || got.Volume != defaultMusicVolume {
@@ -56,12 +56,16 @@ func TestSaveTaskMusic(t *testing.T) {
 	if _, err := music.SaveForUser(s.cfg, "admin", m); err != nil {
 		t.Fatal(err)
 	}
-	save(u1, "music_type=radio&music_url=https://example.com/b")
+	save(u1, "music_url=https://example.com/b")
 	if got := station(u1); got.URL != "https://example.com/b" || got.Volume != 0.3 || !got.Muted {
 		t.Errorf("edit lost settings: %+v", got)
 	}
-	// Selecting "(none)" removes the station
-	save(u1, "music_type=&music_url=https://example.com/b")
+	// Without the field nothing changes, an empty address removes the station
+	save(u1, "summary=x")
+	if got := station(u1); got.URL != "https://example.com/b" {
+		t.Errorf("station lost: %+v", got)
+	}
+	save(u1, "music_name=x&music_url=")
 	if got := station(u1); got.URL != "" {
 		t.Errorf("station not removed: %+v", got)
 	}
@@ -70,7 +74,7 @@ func TestSaveTaskMusic(t *testing.T) {
 func TestDstask_NewTaskWithMusic(t *testing.T) {
 	h, post, run := newDstaskServer(t)
 	post("/tasks", url.Values{"summary": {"TaskA"}})
-	post("/tasks", url.Values{"summary": {"TaskB"}, "music_type": {"radio"}, "music_name": {"Radio"}, "music_url": {"https://example.com/a"}})
+	post("/tasks", url.Values{"summary": {"TaskB"}, "music_name": {"Radio"}, "music_url": {"https://example.com/a"}})
 
 	req := httptest.NewRequest(http.MethodPost, "/tasks/2/start", nil)
 	req.SetBasicAuth("admin", "admin")
@@ -99,7 +103,7 @@ func TestDstask_StationOfRunningTask(t *testing.T) {
 		}
 		return flash
 	}
-	const a, b = "music_type=radio&music_url=https://example.com/a", "music_type=radio&music_url=https://example.com/b"
+	const a, b = "music_url=https://example.com/a", "music_url=https://example.com/b"
 	if f := edit(a); strings.Contains(f, "__MUSIC") {
 		t.Errorf("station of a pending task must not start: %s", f)
 	}
@@ -119,7 +123,7 @@ func TestDstask_StationOfRunningTask(t *testing.T) {
 	if body := getAsAdmin(h, "/open?html=1").Body.String(); !strings.Contains(body, `data-url="https://example.com/b" data-vol="0.8"`) {
 		t.Error("list has no play button for the station")
 	}
-	if f := edit("music_type="); !strings.Contains(f, "__MUSIC_STOP__|id="+uuid) {
+	if f := edit("music_url="); !strings.Contains(f, "__MUSIC_STOP__|id="+uuid) {
 		t.Errorf("removed station does not stop: %s", f)
 	}
 }
@@ -187,5 +191,38 @@ tasks:
 	}
 	if rr := getAsAdmin(h, "/music/tasks/2"); rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `"name":"B"`) {
 		t.Errorf("station not found by number: %d %s", rr.Code, rr.Body)
+	}
+}
+
+func TestDstask_PreviousStations(t *testing.T) {
+	h, post, _ := newDstaskServer(t)
+	post("/tasks", url.Values{"summary": {"TaskA"}, "music_name": {"One <b>"}, "music_url": {"https://example.com/one?a=1&b=2"}})
+	post("/tasks/1/edit", url.Values{"summary": {"TaskA"}, "music_name": {"Two"}, "music_url": {"https://example.com/two"}})
+	post("/tasks/1/edit", url.Values{"summary": {"TaskA"}, "music_name": {""}, "music_url": {""}})
+	const one = `<option value="https://example.com/one?a=1&amp;b=2" data-name="One &lt;b&gt;">One &lt;b&gt;</option>`
+	const two = `<option value="https://example.com/two" data-name="Two">`
+	for _, page := range []string{"/tasks/new", "/tasks/1/edit"} {
+		if body := getAsAdmin(h, page).Body.String(); !strings.Contains(body, one) || !strings.Contains(body, two) {
+			t.Errorf("%s does not offer both stations", page)
+		}
+	}
+	forget := func(method, address string) int {
+		req := httptest.NewRequest(method, "/music/stations/forget", strings.NewReader(url.Values{"url": {address}}.Encode()))
+		req.SetBasicAuth("admin", "admin")
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		return rr.Code
+	}
+	for _, tc := range []struct {
+		method, url string
+		want        int
+	}{{"GET", "https://example.com/two", 405}, {"POST", "https://example.com/x", 404}, {"POST", "https://example.com/two", 204}, {"POST", "https://example.com/two", 404}} {
+		if got := forget(tc.method, tc.url); got != tc.want {
+			t.Errorf("forget %s %s: %d, want %d", tc.method, tc.url, got, tc.want)
+		}
+	}
+	if body := getAsAdmin(h, "/tasks/new").Body.String(); !strings.Contains(body, one) || strings.Contains(body, two) {
+		t.Error("removed station is still offered, or the other one is not")
 	}
 }

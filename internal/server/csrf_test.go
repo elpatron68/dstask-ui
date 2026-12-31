@@ -70,6 +70,7 @@ func TestMutatingRoutesRejectCrossOrigin(t *testing.T) {
 		{"POST", "/login"},
 		{"POST", "/logout"},
 		{"PUT", "/music/map"},
+		{"POST", "/music/stations/forget"},
 		{"PUT", "/music/tasks/1"},
 		{"DELETE", "/music/tasks/1"},
 	}
