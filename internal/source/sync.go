@@ -32,7 +32,8 @@ type Syncer struct {
 
 // Result is what a sync changed, or would change.
 type Result struct {
-	Created, Updated    []string // titles
+	// Titles and references, such as "Title (owner/name#1)"
+	Created, Updated    []string
 	Resolved, Reopened  []string // tasks that follow the source
 	Closed, OpenedAgain []string // items that follow the task
 	// Waiting is set if changes are to be reported after the delay
@@ -184,9 +185,9 @@ func (s *Syncer) report(ctx context.Context, provider Provider, ids []string, it
 			}
 		}
 		if c.done {
-			result.Closed = append(result.Closed, it.Title)
+			result.Closed = append(result.Closed, it.label(it.Title))
 		} else {
-			result.OpenedAgain = append(result.OpenedAgain, it.Title)
+			result.OpenedAgain = append(result.OpenedAgain, it.label(it.Title))
 		}
 		if !preview {
 			it.Done = c.done
@@ -214,7 +215,7 @@ func (s *Syncer) apply(files *dstask.TaskFiles, id string, it Item, entries map[
 		if existed, err := files.Existed(uuid); err != nil || existed {
 			return err
 		}
-		result.Created = append(result.Created, it.Title)
+		result.Created = append(result.Created, it.label(it.Title))
 		if preview {
 			return nil
 		}
@@ -232,9 +233,9 @@ func (s *Syncer) apply(files *dstask.TaskFiles, id string, it Item, entries map[
 
 	if it.Done != e.Done && it.Done != task.Resolved() {
 		if it.Done {
-			result.Resolved = append(result.Resolved, task.Summary)
+			result.Resolved = append(result.Resolved, it.label(task.Summary))
 		} else {
-			result.Reopened = append(result.Reopened, task.Summary)
+			result.Reopened = append(result.Reopened, it.label(task.Summary))
 		}
 		if !preview {
 			if err := files.SetResolved(task, it.Done); err != nil {
@@ -253,7 +254,7 @@ func (s *Syncer) apply(files *dstask.TaskFiles, id string, it Item, entries map[
 		due = it.Due
 	}
 	if summary != task.Summary || !due.Equal(task.Due) {
-		result.Updated = append(result.Updated, summary)
+		result.Updated = append(result.Updated, it.label(summary))
 		if !preview {
 			if err := files.Update(task, summary, due); err != nil {
 				return err
@@ -264,6 +265,13 @@ func (s *Syncer) apply(files *dstask.TaskFiles, id string, it Item, entries map[
 		entries[id] = Entry{Ref: it.Ref, URL: it.URL, Title: it.Title, Due: it.Due, Done: it.Done}
 	}
 	return nil
+}
+
+func (it Item) label(title string) string {
+	if it.Ref == "" {
+		return title
+	}
+	return title + " (" + it.Ref + ")"
 }
 
 // HasChanges reports whether tasks were completed or reopened since the latest

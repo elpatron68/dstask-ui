@@ -76,7 +76,10 @@ func (y *sourceSync) lock(username string) (unlock func()) {
 }
 
 func (s *Server) syncer(username string, c source.Config) *source.Syncer {
-	return &source.Syncer{Store: s.sources.store, Runner: s.runner, Username: username, Config: c, Delay: s.sources.delay}
+	s.sources.mu.Lock()
+	delay := s.sources.delay
+	s.sources.mu.Unlock()
+	return &source.Syncer{Store: s.sources.store, Runner: s.runner, Username: username, Config: c, Delay: delay}
 }
 
 // syncSources syncs the active sources of a user. After changes of tasks, only
@@ -154,10 +157,15 @@ func (s *Server) sourcesChanged(username string) {
 	}
 	y.mu.Lock()
 	defer y.mu.Unlock()
-	if t := y.timers[username]; t != nil {
-		t.Stop()
+	if y.timers[username] != nil {
+		return // further changes must not delay it; those too recent wait for the next one
 	}
-	y.timers[username] = time.AfterFunc(y.delay+time.Second, func() { s.syncSources(username, true) })
+	y.timers[username] = time.AfterFunc(y.delay+time.Second, func() {
+		y.mu.Lock()
+		delete(y.timers, username)
+		y.mu.Unlock()
+		s.syncSources(username, true)
+	})
 }
 
 // takeSourceFailure returns a failure of a background sync once, or "".

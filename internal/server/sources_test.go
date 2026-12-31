@@ -33,6 +33,17 @@ type fakeForge struct {
 
 const fakeToken = "s3cret-token"
 
+// setReportDelay also drops a sync that was planned with the former delay.
+func setReportDelay(s *Server, delay time.Duration) {
+	s.sources.mu.Lock()
+	defer s.sources.mu.Unlock()
+	if t := s.sources.timers["admin"]; t != nil {
+		t.Stop()
+		delete(s.sources.timers, "admin")
+	}
+	s.sources.delay = delay
+}
+
 func newFakeForge(t *testing.T) *fakeForge {
 	f := &fakeForge{issues: map[int]*fakeIssue{}}
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -141,7 +152,7 @@ func TestDstask_Sources(t *testing.T) {
 	home, data := t.TempDir(), t.TempDir()
 	s, post, run := newDstaskTestServer(t, home)
 	s.UseDataDir(data)
-	s.sources.delay = 0
+	setReportDelay(s, 0)
 	repo := filepath.Join(home, ".dstask")
 	git := func(args ...string) string {
 		t.Helper()
@@ -171,7 +182,7 @@ func TestDstask_Sources(t *testing.T) {
 	post("/tasks", url.Values{"summary": {"Own task"}})
 
 	id, preview := forge.addSource(t, s, post)
-	if !strings.Contains(preview, "3 tasks will be added") || !strings.Contains(preview, "Second") {
+	if !strings.Contains(preview, "3 tasks will be added") || !strings.Contains(preview, "Second (me/Proj#2)") {
 		t.Errorf("preview: %s", preview)
 	}
 	sync := func() {
@@ -254,7 +265,7 @@ func TestDstask_Sources(t *testing.T) {
 	check(3, "pending", "Third renamed")
 
 	// Completed tasks are reported, but not at once, so that undo is possible
-	s.sources.delay = time.Hour
+	setReportDelay(s, time.Hour)
 	run(number(1), "done")
 	sync()
 	if forge.state(1) != "open" {
@@ -263,17 +274,18 @@ func TestDstask_Sources(t *testing.T) {
 	check(1, "resolved", "Renamed")
 	post("/undo", nil)
 	check(1, "pending", "Renamed")
-	s.sources.delay = 0
+	setReportDelay(s, 0)
 	sync()
 	if forge.state(1) != "open" || forge.patches != 0 {
 		t.Error("undone change was reported")
 	}
-	s.sources.delay = 100 * time.Millisecond
-	post("/tasks/"+number(1)+"/done", nil) // without "Sync now"
-	for i := 0; i < 100 && forge.state(1) != "closed"; i++ {
-		time.Sleep(100 * time.Millisecond)
+	// Without "Sync now", and while the user keeps changing other tasks
+	setReportDelay(s, 100*time.Millisecond)
+	post("/tasks/"+number(1)+"/done", nil)
+	for start := time.Now(); time.Since(start) < 10*time.Second && forge.state(1) != "closed"; time.Sleep(100 * time.Millisecond) {
+		s.sourcesChanged("admin")
 	}
-	s.sources.delay = 0
+	setReportDelay(s, 0)
 	if forge.state(1) != "closed" {
 		t.Error("completed task not reported")
 	}
@@ -388,7 +400,7 @@ func TestDstask_SourcesOnTwoComputers(t *testing.T) {
 		c := &computer{repo: filepath.Join(home, ".dstask")}
 		c.s, c.post, c.run = newDstaskTestServer(t, home)
 		c.s.UseDataDir(t.TempDir())
-		c.s.sources.delay = 0
+		setReportDelay(c.s, 0)
 		if out, err := exec.Command("git", "-C", c.repo, "remote", "add", "origin", remote).CombinedOutput(); err != nil {
 			t.Fatalf("%v: %s", err, out)
 		}
