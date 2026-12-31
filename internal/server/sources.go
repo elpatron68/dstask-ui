@@ -597,7 +597,7 @@ func (s *Server) showSourcePreview(w http.ResponseWriter, r *http.Request, usern
 }
 
 func (s *Server) renderSources(w http.ResponseWriter, r *http.Request, username, content string, data map[string]any) {
-	t := template.Must(s.layoutTpl.Clone())
+	t := s.page(r)
 	template.Must(t.New("content").Parse(content))
 	data["Active"], data["Flash"] = "sources", s.getFlash(r)
 	data["ShowCmdLog"], data["CmdEntries"], data["MoreURL"], data["CanShowMore"], data["ReturnURL"] = s.footerData(r, username)

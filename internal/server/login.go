@@ -4,6 +4,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/elpatron68/dstask-ui/internal/auth"
@@ -41,8 +42,16 @@ input{display:block;width:100%;margin-top:4px}
 </form>
 </body></html>`))
 
-// handleLogin is the login page for devices that opened the app with a QR code.
-// It is reachable without authentication.
+// loggedOutCookie marks a browser whose user has logged out. Browsers cannot be
+// told to forget the password of Basic Auth, so the app ignores it from then on.
+const loggedOutCookie = "dstask_logged_out"
+
+func setLoggedOut(w http.ResponseWriter, r *http.Request, maxAge int) {
+	http.SetCookie(w, &http.Cookie{Name: loggedOutCookie, Value: "1", Path: "/", MaxAge: maxAge,
+		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: auth.IsHTTPS(r)})
+}
+
+// handleLogin is the login page. It is reachable without authentication.
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	user, next, message := r.FormValue("user"), r.FormValue("next"), ""
 	if !isLocalURL(next) {
@@ -58,6 +67,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		if s.userStore.CheckPassword(user, r.PostFormValue("password")) {
 			applog.Infof("login of %q from %s", user, r.RemoteAddr)
 			s.sessions.Start(w, r, user)
+			setLoggedOut(w, r, -1)
 			http.Redirect(w, r, next, http.StatusSeeOther)
 			return
 		}
@@ -82,21 +92,59 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	username, _ := auth.UsernameFromRequest(r)
+	target := url.Values{"user": {username}}
+	if next := r.PostFormValue("next"); isLocalURL(next) {
+		target.Set("next", next)
+	}
 	s.sessions.End(w, r)
-	http.Redirect(w, r, "/login?user="+url.QueryEscape(username), http.StatusSeeOther)
+	setLoggedOut(w, r, 365*24*60*60)
+	w.Header().Set("Clear-Site-Data", `"cache"`) // the button "Back" must not show tasks
+	http.Redirect(w, r, "/login?"+target.Encode(), http.StatusSeeOther)
 }
 
-// authenticate accepts a session or Basic Auth. Without either, the second
-// screen and devices with an expired session get the login page.
+// isBrowser reports whether a person uses the app, and not a script. PowerShell
+// also calls itself Mozilla.
+func isBrowser(r *http.Request) bool {
+	agent := r.UserAgent()
+	return strings.Contains(agent, "Mozilla/") && !strings.Contains(agent, "PowerShell")
+}
+
+// authenticate accepts a session or Basic Auth. Without either, browsers get
+// the login page, and scripts are asked for Basic Auth.
 func (s *Server) authenticate(next http.Handler) http.Handler {
 	basic := auth.BasicAuthMiddleware(s.userStore, "dstask", next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		username, found := s.sessions.Username(r)
-		switch {
-		case username != "":
+		if username != "" {
 			next.ServeHTTP(w, auth.WithUsername(r, username))
-		case r.Method == http.MethodGet && r.Header.Get("Authorization") == "" && (found || r.URL.Path == "/now"):
+			return
+		}
+		if _, err := r.Cookie(loggedOutCookie); err == nil {
+			found = true
+			r.Header.Del("Authorization")
+		}
+		browser := isBrowser(r)
+		if name, password, ok := r.BasicAuth(); ok {
+			if !browser {
+				basic.ServeHTTP(w, r)
+				return
+			}
+			// A browser with a wrong password gets the login page, too
+			if s.userStore.HasUser(name) && s.userStore.CheckPassword(name, password) {
+				next.ServeHTTP(w, auth.WithUsername(r, name))
+				return
+			}
+		}
+		page := browser && strings.Contains(r.Header.Get("Accept"), "text/html")
+		switch {
+		case r.Method == http.MethodGet && (page || found && !browser || r.URL.Path == "/now"):
 			http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
+		case page:
+			// The form cannot be sent again after the login
+			http.Redirect(w, r, "/login?next="+url.QueryEscape(localURL(r, r.Referer(), "/")), http.StatusSeeOther)
+		case browser:
+			// A script of a page: with a challenge, the browser would ask for the password
+			http.Error(w, "You are not logged in. Reload the page.", http.StatusUnauthorized)
 		default:
 			basic.ServeHTTP(w, r)
 		}

@@ -29,7 +29,7 @@ func TestLogin(t *testing.T) {
 		t.Errorf("/now without login: %d %v", rr.Code, rr.Header())
 	}
 	if rr := do("GET", "/version", ""); rr.Code != http.StatusUnauthorized || rr.Header().Get("WWW-Authenticate") == "" {
-		t.Errorf("other pages must keep Basic Auth: %d", rr.Code)
+		t.Errorf("scripts must keep Basic Auth: %d", rr.Code)
 	}
 	if body := do("GET", `/login?user=a%22%3E%3Cb%3E`, "").Body.String(); !strings.Contains(body, `value="a&#34;&gt;&lt;b&gt;"`) {
 		t.Errorf("user name missing or not escaped: %s", body)

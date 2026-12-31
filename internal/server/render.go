@@ -1,7 +1,6 @@
 package server
 
 import (
-	"html/template"
 	"net/http"
 	"regexp"
 	"slices"
@@ -17,7 +16,7 @@ var idLineRe = regexp.MustCompile(`^\s*(\d+)\b`)
 
 // renderListHTML rendert eine HTML-Tabelle: Spalten ID, Text, Aktionen.
 func (s *Server) renderListHTML(w http.ResponseWriter, r *http.Request, title string, raw string) {
-	t := template.Must(s.layoutTpl.Clone())
+	t := s.page(r)
 	_, _ = t.New("content").Parse(`
 <h2>{{.Title}}</h2>
 {{if .Ok}}<div style="background:var(--green);border:1px solid var(--greenline);color:var(--greenfg);padding:8px;margin-bottom:8px;">Action successful</div>{{end}}
@@ -152,7 +151,7 @@ func (s *Server) renderListHTML(w http.ResponseWriter, r *http.Request, title st
 // renderExportTable rendert Tasks aus `dstask export` als Tabelle.
 // `rows` erwartet bereits gefilterte/aufbereitete Zeilen.
 func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title string, rows []map[string]string, filterError string) {
-	t := template.Must(s.layoutTpl.Clone())
+	t := s.page(r)
 	// load per-user music map to flag tasks with stream linkage (used later when building rows)
 	username, _ := auth.UsernameFromRequest(r)
 	stations := map[string]music.TaskMusic{}
@@ -536,7 +535,7 @@ function batchFields(){
 
 // renderProjectsTable rendert eine Tabelle für Projekte
 func (s *Server) renderProjectsTable(w http.ResponseWriter, r *http.Request, title string, rows []map[string]string) {
-	t := template.Must(s.layoutTpl.Clone())
+	t := s.page(r)
 	SortRowsMaps(rows, r.URL.Query().Get("sort"), r.URL.Query().Get("dir"))
 	mk := func(col string) string {
 		q := r.URL.Query()

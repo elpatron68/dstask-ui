@@ -326,7 +326,7 @@ go build -o bin/dstask-web ./cmd/dstask-web
 - `/connect` (QR code that opens the second screen on a phone)
 - `/manifest.webmanifest`, `/sw.js`, `/icon-*.png`, `/apple-touch-icon.png` (installable app, without login)
 - `/sources` (GET list, POST add a source), `/sources/{id}/preview` (what an import would change), `POST /sources/{id}/{action}` with action in `{confirm,sync,pause,resume,close,token,login,fields,certificate,remove}`
-- `/login`, `/logout` (session cookie for 30 days, as alternative to Basic Auth)
+- `/login`, `POST /logout` (session cookie for 30 days; scripts can use Basic Auth instead)
 - `/sync` (GET info, POST run), `POST /sync/clone-remote` (clone a remote repository into a new or empty `.dstask`), `POST /sync/set-remote` (set `origin` of an existing repository)
 - `/version`
 
@@ -343,7 +343,7 @@ go build -o bin/dstask-web ./cmd/dstask-web
 
 ## Security
 
-- Login with a user name and a password (Basic Auth, bcrypt), or with a session cookie on other devices
+- Login with a user name and a password (stored as bcrypt hash). A browser stays logged in for 30 days with a signed cookie; "More" → "Log out" ends this in that browser, not on other devices. Scripts such as `curl -u` can use Basic Auth
 - By default only this computer can reach the app. The connection is not encrypted; for other devices use [HTTPS](#https-with-tailscale) or a network that you trust
 - dstask is started without a shell, and text that you enter is not interpreted as a command
 - [Plugins](docs/plugins.md) run with your user rights. They can only be set up with files on the computer, never in the browser
