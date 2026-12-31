@@ -151,7 +151,7 @@ What is synced:
 
 Tasks from CalDAV work the same way, with the name of their list as project and the tag `caldav`. All task lists of the account are imported. Repeating tasks and tasks of read-only lists follow the source, but completing them here changes nothing there. A completed repeating task is reopened as soon as the source shows its next date. Priorities, tags, reminders and subtask relations are not imported, and they are kept in the source.
 
-**Other services:** [plugins](docs/plugins.md) connect further services. A plugin is a program that you install yourself; the repository contains an example for todo.txt files. Only install plugins that you trust.
+**Other services:** [plugins](docs/plugins.md) connect further services. A plugin is a program that you install yourself; the repository contains an example for todo.txt files and a template for web services. Only install plugins that you trust.
 
 **Google Tasks** needs a client of your own, because Google only lets registered programs read your tasks. This is free and has to be done once:
 
@@ -252,6 +252,8 @@ You need Go 1.22 or newer. For macOS, use Go 1.24 or newer: macOS 26 does not st
 # in the directory of the repository; on Windows: -o bin/dstask-web.exe
 go build -o bin/dstask-web ./cmd/dstask-web
 ```
+
+[CONTRIBUTING.md](CONTRIBUTING.md) describes how to run the tests and contribute changes.
 
 ## Endpoints
 
