@@ -3,4 +3,4 @@ package version
 
 // Version is the version of dstask-web without a leading "v". Change it with
 // every release, see RELEASE.md.
-const Version = "0.12.0"
+const Version = "0.12.1"
