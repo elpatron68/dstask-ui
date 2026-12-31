@@ -76,7 +76,7 @@ Then open <http://localhost:8080/> and log in. Without `DSTWEB_PASS`, the passwo
 - **[Radio stations](#radio-stations)**: a station for each task, which starts and stops with it
 - **[Sync](#sync)** with a Git remote after every change, including the stations
 - **[Second screen](#second-screen)**: active and next tasks on a phone or tablet, which can install it as an app
-- **[Sources](#sources-issues-and-tasks-of-other-apps)**: import issues from GitHub, GitLab, Gitea, Forgejo and Codeberg, and tasks from Google Tasks and CalDAV servers such as OpenTodo or Nextcloud
+- **[Sources](#sources-issues-and-tasks-of-other-apps)**: import issues from GitHub, GitLab, Gitea, Forgejo and Codeberg, and tasks from Google Tasks and CalDAV servers such as OpenTodo or Nextcloud. [Plugins](docs/plugins.md) connect further services
 - **Several users**, each with their own task repository if you [configure](#configuration) it
 - **Command log**: the footer shows the latest dstask commands
 - Dark mode, following the setting of your system
@@ -151,7 +151,7 @@ What is synced:
 
 Tasks from CalDAV work the same way, with the name of their list as project and the tag `caldav`. All task lists of the account are imported. Repeating tasks and tasks of read-only lists follow the source, but completing them here changes nothing there. A completed repeating task is reopened as soon as the source shows its next date. Priorities, tags, reminders and subtask relations are not imported, and they are kept in the source.
 
-**Other services:** [plugins](docs/plugins.md) connect further services. A plugin is a program that you install yourself; the repository contains an example for todo.txt files and a template for web services. Only install plugins that you trust.
+**Other services:** [plugins](docs/plugins.md) connect further services. A plugin is a program that you install yourself. It runs with your user rights and receives the access data that you enter for it, so only install plugins that you trust. To write your own, follow the [guide](docs/plugins.md#your-first-plugin); there is an [example](examples/plugins/todotxt.py) for todo.txt files and a [template](examples/plugins/webservice.py) for web services.
 
 **Google Tasks** needs a client of your own, because Google only lets registered programs read your tasks. This is free and has to be done once:
 
@@ -253,8 +253,6 @@ You need Go 1.22 or newer. For macOS, use Go 1.24 or newer: macOS 26 does not st
 go build -o bin/dstask-web ./cmd/dstask-web
 ```
 
-[CONTRIBUTING.md](CONTRIBUTING.md) describes how to run the tests and contribute changes.
-
 ## Endpoints
 
 - `/` home
@@ -307,6 +305,7 @@ go build -o bin/dstask-web ./cmd/dstask-web
 - Login with a user name and a password (Basic Auth, bcrypt), or with a session cookie on other devices
 - By default only this computer can reach the app. The connection is not encrypted; for other devices use [HTTPS](#https-with-tailscale) or a network that you trust
 - dstask is started without a shell, and text that you enter is not interpreted as a command
+- [Plugins](docs/plugins.md) run with your user rights. They can only be set up with files on the computer, never in the browser
 - Imported text is treated as foreign content, and HTML is sanitized before it is shown
 - Timeouts: 5s for lists, 10s for mutating actions, 30s for sync
 - CSRF protection: state-changing requests from other sites are rejected based on `Sec-Fetch-Site`/`Origin`. Behind a reverse proxy without HTTPS, forward the original `Host` header; otherwise the browser's `Origin` does not match and requests get a 403.
@@ -316,6 +315,10 @@ go build -o bin/dstask-web ./cmd/dstask-web
 - Optional OIDC auth (e.g., Azure AD)
 - Extended batch actions (add/remove tags, set priority/project/due)
 - Help page (display `usage.md` in app)
+
+## Contributing
+
+Bug reports, ideas, plugins and code are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) describes how to report problems, test without touching your real tasks and propose changes.
 
 ## License
 
