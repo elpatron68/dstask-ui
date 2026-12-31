@@ -131,6 +131,12 @@ details.music summary{cursor:pointer}
 details.music > div{margin:6px 0 0 16px}
 .results{max-height:160px;overflow:auto;margin:6px 0 0 16px;padding:6px 6px 6px 24px;border:1px solid var(--border)}
 .results:empty{display:none}
+.stations{list-style:none;display:flex;flex-wrap:wrap;gap:6px;max-height:160px;overflow:auto;margin:6px 0;padding:0}
+.stations li{display:flex;max-width:100%;border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.stations button{border:none;background:none;color:inherit;font:inherit;cursor:pointer;padding:4px 8px}
+.stations .station{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stations .station[aria-pressed="true"]{font-weight:bold;text-decoration:underline}
+.stations .forget{border-left:1px solid var(--border)}
 .results li{cursor:pointer}
 #music-player{position:fixed;right:16px;bottom:16px;z-index:9000;display:flex;gap:6px;align-items:center;max-width:calc(100vw - 32px);box-sizing:border-box;padding:8px;background:var(--bg);border:1px solid var(--border);border-radius:6px;box-shadow:0 8px 24px var(--shadow)}
 #music-player[hidden]{display:none}

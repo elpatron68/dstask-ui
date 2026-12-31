@@ -199,8 +199,8 @@ func TestDstask_PreviousStations(t *testing.T) {
 	post("/tasks", url.Values{"summary": {"TaskA"}, "music_name": {"One <b>"}, "music_url": {"https://example.com/one?a=1&b=2"}})
 	post("/tasks/1/edit", url.Values{"summary": {"TaskA"}, "music_name": {"Two"}, "music_url": {"https://example.com/two"}})
 	post("/tasks/1/edit", url.Values{"summary": {"TaskA"}, "music_name": {""}, "music_url": {""}})
-	const one = `<option value="https://example.com/one?a=1&amp;b=2" data-name="One &lt;b&gt;">One &lt;b&gt;</option>`
-	const two = `<option value="https://example.com/two" data-name="Two">`
+	const one = `data-url="https://example.com/one?a=1&amp;b=2" data-name="One &lt;b&gt;" title="https://example.com/one?a=1&amp;b=2">One &lt;b&gt;</button>`
+	const two = `data-url="https://example.com/two" data-name="Two"`
 	for _, page := range []string{"/tasks/new", "/tasks/1/edit"} {
 		if body := getAsAdmin(h, page).Body.String(); !strings.Contains(body, one) || !strings.Contains(body, two) {
 			t.Errorf("%s does not offer both stations", page)

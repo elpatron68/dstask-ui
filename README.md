@@ -68,7 +68,7 @@ Then open <http://localhost:8080/> and log in. Without `DSTWEB_PASS`, the passwo
 - **Task lists**: next, open, active, paused, resolved and unorganised tasks, with sortable columns, priorities, tags and highlighted overdue tasks
 - **Actions**: start, stop, complete (also with a closing note), add notes and remove, for one or several tasks at once
 - **Create and edit**: summary, project, tags, priority, due date and notes (Markdown)
-- **Filters**: by tag (`+tag`, `-tag`, `+team:*`, `-*` for untagged), project, one or more priorities, due date (overdue, this/next week or month, range, no due date) and text. dstask evaluates them, so they behave as on the command line and are combined with the active context. Click a tag or project in a list to filter by it
+- **Filters**: by tag (`+tag`, `-tag`, `+team:*`, `-*` for untagged), project, one or more priorities, due date (overdue, this/next week or month, range, no due date) and text. dstask evaluates them, so they behave as on the command line and are combined with the active context. The list shows the matches while you type. With [sources](#sources-issues-and-tasks-of-other-apps), you can also filter by source. Click a tag or project in a list to filter by it
 - **Context**: show, set and clear it; an active context is shown above the lists
 - **Templates**: create, edit and delete templates, and create tasks from them
 - **Undo**: roll back the last action with the button in the navigation, or several changes at once on the history page
@@ -88,7 +88,7 @@ A task can have a radio station that plays while the task is active.
 2. Under "Previous stations", select a station that you have used before. Or enter a name and click "Search". The search uses the public directory [Radio Browser](https://www.radio-browser.info/). Select a result, or enter the address of a stream yourself.
 3. Start the task: the player appears at the bottom right. Volume and mute are remembered for each task.
 
-"Remove station from task" removes it when you save. The station stays in the list of previous stations until you click "Remove from this list".
+"Remove station from task" removes it when you save. The station stays in the list of previous stations until you click the ✕ next to its name.
 
 The browser gets the stream through the app (`/music/proxy`), because many stations do not allow a direct connection. If that does not work, it tries a direct connection. The play button offers the station of the active task.
 
@@ -117,6 +117,18 @@ With HTTPS, a phone can install the second screen as an app and keeps the displa
 5. Scan it with the phone and log in. Then install the app: in Chrome on Android with "Install app" or "Add to home screen" in the menu, on an iPhone or iPad with "Share" → "Add to Home Screen".
 
 `tailscale serve status` shows the current setup, and `tailscale serve reset` removes everything that Tailscale serves on this computer. Do not use `tailscale funnel`: it makes the app available to the whole internet. Note that the certificate makes the name of your computer and tailnet public in the certificate transparency logs, but not the app.
+
+Instead of steps 2 and 3, you can use an example script that starts the app and `tailscale serve` together and ends both with Ctrl+C: [`start.sh`](examples/tailscale/start.sh) for Linux and macOS, [`start.ps1`](examples/tailscale/start.ps1) for Windows. Copy it and adapt the settings at the top. It refuses to serve the app with the default password, and does not change a permanent setup made with `--bg`.
+
+```bash
+BIN=~/Downloads/dstask-web ./start.sh
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start.ps1 -Bin "$HOME\Downloads\dstask-web.exe"
+```
+
+The scripts can also set environment variables of the app. **A password in a script is stored in plain text: everyone who can read the file or a copy of it can log in.** Prefer a `passwordHash` in `config.yaml`, or let the script ask for the password at each start; both scripts contain a line for this.
 
 The computer must be on. If it cannot be reached, the installed app says so and reconnects by itself.
 
@@ -247,7 +259,7 @@ go build -o bin/dstask-web ./cmd/dstask-web
 - `/healthz` (answers `ok`, without login)
 - `/next`, `/open`, `/active`, `/paused`, `/unorganised`, `/resolved` (plaintext)
   - HTML view: `?html=1` (e.g. `/open?html=1`)
-  - Filters: `q` (tags, projects, text), `priority` (repeatable), `dueFilterType` with `dueFilterDate` and `dueFilterTo`
+  - Filters: `q` (tags, projects, text), `priority` (repeatable), `dueFilterType` with `dueFilterDate` and `dueFilterTo`, `source` (ID of a source, or `none` for tasks that were not imported)
     - without date: `overdue`, `this-week`, `next-week`, `this-month`, `next-month`, `none`, `any`
     - with date (inclusive): `on`, `before`, `after`, `between`
     - example: `/open?html=1&priority=P0&priority=P1&dueFilterType=this-week`

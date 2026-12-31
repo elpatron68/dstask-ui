@@ -37,6 +37,7 @@ and macOS 26 refuses to start them.
 | `internal/server/sources.go`, `sourcelogin.go` | Setup page and schedule of the sources, login on the page of a service |
 | `internal/server/navigation.go` | Replaces only `#page` while music plays, so that the player survives |
 | `internal/server/filter.go` | Turns the filter form into dstask operators; dstask does the filtering |
+| `internal/server/render.go` (`#filterForm`), `tasklist.go` | Filter while typing: requests with `X-Live-Filter` get only `#results`, without flash, log or context |
 | `internal/server/taskedit.go` | Turns edit forms into `dstask modify` operators and field changes |
 | `internal/server/render.go` | Task, project and plain-text list rendering, pagination |
 | `internal/server/util.go` | Parsing dstask output, filters, sorting, due dates, Markdown |
