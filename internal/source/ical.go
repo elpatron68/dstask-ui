@@ -152,7 +152,7 @@ func (t todo) done() bool {
 
 func (t todo) item() Item {
 	it := Item{ID: strings.TrimSpace(t.text("UID")), Title: t.text("SUMMARY"), Body: t.text("DESCRIPTION"),
-		Created: t.get("CREATED").time(), Due: t.get("DUE").time(), Done: t.done(), ReadOnly: t.repeats()}
+		Created: t.get("CREATED").time(), Due: t.get("DUE").time(), Done: t.done(), ReadOnly: t.repeats(), Repeats: t.repeats()}
 	if u, err := url.Parse(strings.TrimSpace(t.get("URL").value)); err == nil && u.Host != "" && (u.Scheme == "https" || u.Scheme == "http") {
 		it.URL = u.String()
 	}

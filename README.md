@@ -154,7 +154,7 @@ What is synced:
 - **If you complete a task, its issue is closed about 30 seconds later, visible to everybody who can see the issue.** Until then you can undo it. You can switch this off for each source.
 - If you remove a task, the issue stays as it is and is not imported again.
 
-Tasks from CalDAV work the same way, with the name of their list as project and the tag `caldav`. All task lists of the account are imported. Repeating tasks and tasks of read-only lists follow the source, but completing them here changes nothing there. Priorities, tags, reminders and subtask relations are not imported, and they are kept in the source.
+Tasks from CalDAV work the same way, with the name of their list as project and the tag `caldav`. All task lists of the account are imported. Repeating tasks and tasks of read-only lists follow the source, but completing them here changes nothing there. A completed repeating task is reopened as soon as the source shows its next date. Priorities, tags, reminders and subtask relations are not imported, and they are kept in the source.
 
 Pull requests and comments are not synced, and new tasks are not created in the source. If you use several computers with a common task repository, each needs its own setup under "Sources", but issues are not imported twice. The token is stored unencrypted in `~/.dstask-ui/sources.yaml`, readable only by you, and never in the task repository. Servers must use HTTPS, except on this computer.
 

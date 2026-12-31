@@ -107,6 +107,19 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			found = append(found, `<D:response><D:href>`+path+`</D:href><D:status>HTTP/1.1 507 Insufficient Storage</D:status></D:response>`)
 		}
 		answer(found...)
+	case r.Method == "REPORT" && (path == Home || path == Shared) && strings.Contains(string(body), "calendar-multiget"):
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		var found []string
+		for _, part := range strings.Split(string(body), "<d:href>")[1:] {
+			p, _, _ := strings.Cut(part, "<")
+			if data := s.objects[strings.ReplaceAll(p, "@", "%40")]; data != "" {
+				found = append(found, resource(p, `<C:calendar-data>`+html.EscapeString(data)+`</C:calendar-data>`))
+			} else {
+				found = append(found, `<D:response><D:href>`+p+`</D:href><D:status>HTTP/1.1 404 Not Found</D:status></D:response>`)
+			}
+		}
+		answer(found...)
 	case r.Method == http.MethodGet || r.Method == http.MethodPut:
 		if f := s.BeforePut; f != nil && r.Method == http.MethodPut {
 			s.BeforePut = nil

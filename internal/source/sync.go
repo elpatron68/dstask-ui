@@ -19,6 +19,7 @@ const ReportDelay = 30 * time.Second
 //   - New open items become tasks, unless the task was removed before.
 //   - Title and due date follow the source until they are changed in dstask.
 //     Everything else belongs to the user.
+//   - The next occurrence of a repeating item reopens its task.
 //   - An Entry holds the latest state that both sides agreed on. The side that
 //     differs from it has changed. If both have, they agree again, because an
 //     item is either open or done.
@@ -231,7 +232,9 @@ func (s *Syncer) apply(files *dstask.TaskFiles, id string, it Item, entries map[
 		e = Entry{Title: it.Title, Due: it.Due, Done: it.Done}
 	}
 
-	if it.Done != e.Done && it.Done != task.Resolved() {
+	// Unless the due date shows that another computer has already done it
+	next := it.Repeats && !it.Done && task.Resolved() && it.Due.After(e.Due) && task.Due.Equal(e.Due)
+	if it.Done != e.Done && it.Done != task.Resolved() || next {
 		if it.Done {
 			result.Resolved = append(result.Resolved, it.label(task.Summary))
 		} else {

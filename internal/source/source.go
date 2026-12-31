@@ -29,6 +29,8 @@ type Item struct {
 	List    string // name of the task list, shown instead of Ref
 	// ReadOnly items follow the source, but are never changed there
 	ReadOnly bool
+	// Repeats means that a later due date is a new occurrence
+	Repeats bool
 }
 
 // Provider is the connection to a service.

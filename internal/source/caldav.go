@@ -360,10 +360,11 @@ func (d *caldav) fetch(ctx context.Context, path string) (t todo, etag string, e
 }
 
 func (d *caldav) Get(ctx context.Context, items []Item) ([]Item, error) {
-	var found []Item
+	var found, moved []Item
 	for _, known := range items {
 		t, _, err := d.fetch(ctx, known.Ref)
 		if isStatus(err, http.StatusNotFound, http.StatusGone, http.StatusForbidden) {
+			moved = append(moved, known)
 			continue
 		}
 		if err != nil {
@@ -371,6 +372,50 @@ func (d *caldav) Get(ctx context.Context, items []Item) ([]Item, error) {
 		}
 		if it := d.item(t, known.Ref); it.ID == known.ID {
 			found = append(found, it)
+		}
+	}
+	if len(moved) == 0 {
+		return found, nil
+	}
+	again, err := d.getMoved(ctx, moved)
+	return append(found, again...), err
+}
+
+// getMoved looks in all lists for tasks that are no longer at their place.
+// They keep their file name when they are moved to another list.
+func (d *caldav) getMoved(ctx context.Context, items []Item) ([]Item, error) {
+	var found []Item
+	missing := map[string]bool{}
+	for _, it := range items {
+		missing[it.ID] = true
+	}
+	for _, list := range d.lists {
+		var hrefs strings.Builder
+		for _, it := range items {
+			if missing[it.ID] {
+				hrefs.WriteString("<d:href>")
+				_ = xml.EscapeText(&hrefs, []byte(list.path+it.Ref[strings.LastIndex(it.Ref, "/")+1:]))
+				hrefs.WriteString("</d:href>")
+			}
+		}
+		if hrefs.Len() == 0 {
+			break
+		}
+		resources, err := d.query(ctx, "REPORT", list.path, "1", `<c:calendar-multiget xmlns:d="DAV:" xmlns:c="`+caldavNS+
+			`"><d:prop><c:calendar-data/></d:prop>`+hrefs.String()+`</c:calendar-multiget>`)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", list.name, err)
+		}
+		for _, r := range resources {
+			if r.prop.Data == nil {
+				continue
+			}
+			if t, ok := findTodo(parseICal(*r.prop.Data)); ok {
+				if it := d.item(t, r.path); missing[it.ID] {
+					delete(missing, it.ID)
+					found = append(found, it)
+				}
+			}
 		}
 	}
 	return found, nil

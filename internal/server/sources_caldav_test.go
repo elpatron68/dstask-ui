@@ -89,6 +89,25 @@ func TestDstask_SourcesCalDAV(t *testing.T) {
 	if st := status("Milk"); st == "resolved" {
 		t.Error("not reopened")
 	}
+	// The next occurrence reopens the task, but only once
+	next := time.Now().AddDate(0, 0, 7)
+	srv.Set(weekly, davtest.Todo("two", "Weekly", "RRULE:FREQ=WEEKLY", "DUE;VALUE=DATE:"+next.Format("20060102")))
+	post("/sources/"+id+"/sync", nil)
+	if m := task("Weekly"); str(firstOf(m, "status")) == "resolved" || !strings.HasPrefix(str(firstOf(m, "due")), next.Format("2006-01-02")) {
+		t.Errorf("next occurrence: %v", m)
+	}
+	post("/tasks/"+str(firstOf(task("Weekly"), "id", "ID"))+"/done", nil)
+	post("/sources/"+id+"/sync", nil)
+	if st := status("Weekly"); st != "resolved" {
+		t.Errorf("same occurrence reopened: %s", st)
+	}
+	// Moved to another list and completed
+	srv.Set(home, "")
+	srv.Set(davtest.Shared+"1.ics", davtest.Todo("one", "Milk", "STATUS:COMPLETED", "COMPLETED:20260101T000000Z"))
+	post("/sources/"+id+"/sync", nil)
+	if st := status("Milk"); st != "resolved" {
+		t.Errorf("completed in another list, but %s", st)
+	}
 	pages := getAsAdmin(s.Handler(), "/sources").Body.String()
 	if strings.Contains(pages+preview, davtest.Password) {
 		t.Error("the password is shown")
