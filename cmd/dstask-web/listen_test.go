@@ -41,8 +41,8 @@ func TestIsLocal(t *testing.T) {
 		"127.0.0.1:8080": true, "[::1]:8080": true, "localhost:8080": true,
 		":8080": false, "0.0.0.0:8080": false, "[::]:8080": false, "192.168.1.2:8080": false, "example.com:8080": false, "8080": false,
 	} {
-		if got := isLocal(addr); got != want {
-			t.Errorf("isLocal(%q) = %v", addr, got)
+		if got := config.IsLocalAddress(addr); got != want {
+			t.Errorf("config.IsLocalAddress(%q) = %v", addr, got)
 		}
 	}
 }

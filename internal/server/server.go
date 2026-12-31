@@ -2,6 +2,7 @@ package server
 
 import (
 	"bufio"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"html/template"
@@ -33,6 +34,11 @@ type Server struct {
 	syncMu    sync.Mutex // guards syncs
 	syncs     map[string]*syncState
 	syncDelay time.Duration
+
+	sessions   *auth.Sessions
+	loginDelay time.Duration // after a wrong password
+	// ListenAddr is the address that the app listens on
+	ListenAddr string
 }
 
 const faviconSVG = `<?xml version="1.0" encoding="UTF-8"?>
@@ -48,6 +54,13 @@ func NewServer(userStore auth.UserStore) *Server {
 
 func NewServerWithConfig(userStore auth.UserStore, cfg *config.Config) *Server {
 	s := &Server{userStore: userStore, cfg: cfg, uiCfg: cfg.UI, syncs: map[string]*syncState{}, syncDelay: syncDelay}
+	s.ListenAddr = cfg.Listen
+	s.loginDelay = time.Second
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		panic(err) // the system has no secure random numbers
+	}
+	s.sessions = &auth.Sessions{Key: key, Store: userStore}
 	s.runner = dstask.NewRunner(cfg)
 	s.mux = http.NewServeMux()
 	s.cmdStore = ui.NewCommandLogStore(cfg.UI.CommandLogMax)
@@ -65,9 +78,7 @@ func NewServerWithConfig(userStore auth.UserStore, cfg *config.Config) *Server {
 	template.Must(baseTpl.New("musicFields").Parse(musicFieldsTemplate))
 	s.layoutTpl = template.Must(baseTpl.Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>dstask</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
-:root{color-scheme:light dark;--bg:#fff;--fg:#1f2328;--muted:#6a737d;--border:#d0d7de;--subtle:#f6f8fa;--stripe:#f9fbfd;--link:#0366d6;--accent:#0366d6;--green:#dcfce7;--greenfg:#166534;--greenline:#86efac;--red:#fee2e2;--redfg:#991b1b;--redline:#fca5a5;--yellow:#fef3c7;--yellowfg:#92400e;--yellowline:#fcd34d;--indigo:#e0e7ff;--indigofg:#3730a3;--grey:#e5e7eb;--greyfg:#374151;--orange:#ffedd5;--orangefg:#9a3412;--blue:#dbeafe;--bluefg:#1e3a8a;--shadow:rgba(140,149,159,0.2)}
-@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9198a1;--border:#3d444d;--subtle:#1c2128;--stripe:#13181f;--link:#58a6ff;--accent:#1f6feb;--green:#12351f;--greenfg:#7ee2a0;--greenline:#2a6b41;--red:#4a1618;--redfg:#ffb4b0;--redline:#8b3434;--yellow:#3d2e08;--yellowfg:#f5cf6b;--yellowline:#7a5c12;--indigo:#262a55;--indigofg:#bcc4ff;--grey:#30363d;--greyfg:#c9d1d9;--orange:#46260f;--orangefg:#ffbd8a;--blue:#152f55;--bluefg:#a5ccff;--shadow:rgba(0,0,0,0.5)}}
-body{background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Helvetica,Arial,sans-serif;margin:16px;padding-bottom:80px}
+` + themeCSS + `body{background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Helvetica,Arial,sans-serif;margin:16px;padding-bottom:80px}
 nav a{padding:6px 10px; text-decoration:none; color:var(--link); border-radius:4px}
 nav a.active{background:var(--accent);color:#fff}
 nav{display:flex;flex-wrap:wrap;align-items:center;gap:4px 5px;margin-bottom:12px}
@@ -510,6 +521,8 @@ function dstaskFlash(){
     <a href="/templates" class="{{if eq .Active "templates"}}active{{end}}">Templates</a>
     <a href="/context" class="{{if eq .Active "context"}}active{{end}}">Context</a>
     <a href="/history" class="{{if eq .Active "history"}}active{{end}}">History</a>
+    <a href="/now" target="_blank" title="Active and next tasks, for a phone or tablet">Second screen</a>
+    <a href="/connect" class="{{if eq .Active "connect"}}active{{end}}">Connect phone</a>
     <a href="/version" class="{{if eq .Active "version"}}active{{end}}">Version</a>
   </div></details>
   <a href="/tasks/new" class="new {{if eq .Active "new"}}active{{end}}">+ New task</a>
@@ -2362,6 +2375,9 @@ git push -u origin master</pre>`
 	})
 
 	s.mux.HandleFunc("/undo", s.undoHandler)
+	s.mux.HandleFunc("/now", s.handleNow)
+	s.mux.HandleFunc("/connect", s.handleConnect)
+	s.mux.HandleFunc("/logout", s.handleLogout)
 	s.mux.HandleFunc("/history", s.historyHandler)
 }
 
@@ -2490,8 +2506,12 @@ func (s *Server) getFlash(r *http.Request) *flash {
 	return f
 }
 
+// UseSessionKey replaces the random key, so that users stay logged in when the
+// app restarts.
+func (s *Server) UseSessionKey(key []byte) { s.sessions.Key = key }
+
 func (s *Server) Handler() http.Handler {
-	// Basic Auth für alle außer /healthz
+	// Everything except /healthz and /login requires authentication
 	protected := http.NewServeMux()
 	protected.HandleFunc("/", s.mux.ServeHTTP)
 
@@ -2500,8 +2520,10 @@ func (s *Server) Handler() http.Handler {
 			s.mux.ServeHTTP(w, r)
 			return
 		}
-		realm := "dstask"
-		authMiddleware := auth.BasicAuthMiddleware(s.userStore, realm, crossOriginProtection(protected))
-		authMiddleware.ServeHTTP(w, r)
+		if r.URL.Path == "/login" {
+			crossOriginProtection(http.HandlerFunc(s.handleLogin)).ServeHTTP(w, r)
+			return
+		}
+		s.authenticate(crossOriginProtection(protected)).ServeHTTP(w, r)
 	})
 }

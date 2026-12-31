@@ -116,6 +116,15 @@ Once signed in you can open **Tasks → New** to create a task and attach a radi
 - Radio stations are synced as well. If two computers changed stations, the app merges them; if both changed the same setting, such as the volume, the computer that syncs last wins. This only works for a sync started in the app: `dstask sync` on the command line cannot merge stations.
 - Common Git hints (e.g., missing upstream) are displayed with guidance.
 
+### Second screen
+Use a phone or tablet next to your computer: `/now` shows the active tasks with their notes and the next tasks, with large buttons to start, stop and complete them. It refreshes every five seconds.
+
+1. Start the app with your own password and a network address: `listen: ":8080"` or `-listen :8080`.
+2. Open "More" → "Connect phone" and scan the QR code. It contains the address and your user name, not the password.
+3. Log in once. The device stays logged in for 30 days, unless you change the password.
+
+The connection is not encrypted, so only do this in a network that you trust, or use a VPN or an HTTPS proxy. Music plays on the device where you start it; the second screen does not control it.
+
 ### Endpoints for setup/sync
 - `POST /sync/clone-remote` – clone a remote repository into `~/.dstask` (new or empty directory).
 - `POST /sync/set-remote` – set `remote origin` for an existing `.dstask` Git repository.
@@ -331,6 +340,9 @@ git branch --set-upstream-to=<remote>/<branch> master
 - `/templates` (GET list, POST create), `/templates/new` (form), `/templates/{id}/edit` (GET form, POST update), `POST /templates/{id}/delete`
 - `/history` (latest changes with undo buttons)
 - `POST /undo` (roll back the last action, or the latest `steps` changes; with `head`, only if that commit is still the latest)
+- `/now` (second screen: active and next tasks; POST start, stop, done)
+- `/connect` (QR code that opens the second screen on a phone)
+- `/login`, `/logout` (session cookie for 30 days, as alternative to Basic Auth)
 - `/version`, `/sync` (GET info, POST run)
 
 ### Command log footer

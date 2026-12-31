@@ -12,16 +12,6 @@ import (
 
 const defaultPassword = "admin"
 
-// isLocal reports whether only this computer can reach the listen address.
-func isLocal(addr string) bool {
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		return false
-	}
-	ip := net.ParseIP(host)
-	return host == "localhost" || ip != nil && ip.IsLoopback()
-}
-
 // usesDefaultPassword reports whether a user can log in with the default
 // password. The password from the environment only counts without users in the
 // configuration.

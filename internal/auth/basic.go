@@ -2,7 +2,9 @@ package auth
 
 import (
     "context"
+    "crypto/sha256"
     "errors"
+    "fmt"
     "net/http"
 
     "golang.org/x/crypto/bcrypt"
@@ -11,15 +13,18 @@ import (
 type UserStore interface {
     HasUser(username string) bool
     CheckPassword(username, plain string) bool
+    // Fingerprint changes with the password, but not when the app restarts
+    Fingerprint(username string) string
 }
 
 type InMemoryUserStore struct {
     // username -> bcrypt hash
     hashes map[string][]byte
+    fingerprints map[string]string
 }
 
 func NewInMemoryUserStore() *InMemoryUserStore {
-    return &InMemoryUserStore{hashes: make(map[string][]byte)}
+    return &InMemoryUserStore{hashes: make(map[string][]byte), fingerprints: make(map[string]string)}
 }
 
 func (s *InMemoryUserStore) HasUser(username string) bool {
@@ -39,6 +44,7 @@ func (s *InMemoryUserStore) AddUserPlain(username, password string) error {
         return err
     }
     s.hashes[username] = hash
+    s.fingerprints[username] = fmt.Sprintf("%x", sha256.Sum256([]byte(password)))
     return nil
 }
 
@@ -50,8 +56,11 @@ func (s *InMemoryUserStore) AddUserHash(username string, bcryptHash []byte) erro
         return errors.New("hash empty")
     }
     s.hashes[username] = bcryptHash
+    s.fingerprints[username] = string(bcryptHash)
     return nil
 }
+
+func (s *InMemoryUserStore) Fingerprint(username string) string { return s.fingerprints[username] }
 
 func (s *InMemoryUserStore) CheckPassword(username, plain string) bool {
     hash, ok := s.hashes[username]

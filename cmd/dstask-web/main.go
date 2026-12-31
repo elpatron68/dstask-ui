@@ -57,7 +57,7 @@ func main() {
 		}
 	}
 
-	if !isLocal(listenAddr) && usesDefaultPassword(cfg, password) {
+	if !config.IsLocalAddress(listenAddr) && usesDefaultPassword(cfg, password) {
 		stdlog.Fatalf("refusing to listen on %s: anyone in your network could log in with the default password. "+
 			"Set your own with DSTWEB_PASS or a user in config.yaml, or make the app available on this computer only with -listen %s",
 			listenAddr, config.DefaultListen)
@@ -84,6 +84,12 @@ func main() {
 	}
 
 	srv := server.NewServerWithConfig(userStore, cfg)
+	srv.ListenAddr = listener.Addr().String()
+	if key, err := config.SessionKey(); err != nil {
+		applog.Warnf("phones must log in again after each restart: %v", err)
+	} else {
+		srv.UseSessionKey(key)
+	}
 
 	stdlog.Printf("dstask web UI listening on %s", listenAddr)
 	if err := http.Serve(listener, srv.Handler()); err != nil {
