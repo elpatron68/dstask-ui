@@ -141,6 +141,17 @@ func TestDstask_Sources(t *testing.T) {
 		}
 		return strings.TrimSpace(string(out))
 	}
+	// Without issues, the pages still lead to the activation
+	post("/sources", url.Values{"type": {"gitea"}, "server": {forge.URL}, "token": {fakeToken}})
+	configs, _ := s.sources.store.Sources("admin")
+	pages := getAsAdmin(s.Handler(), "/sources").Body.String() + getAsAdmin(s.Handler(), "/sources/"+configs[0].ID+"/preview").Body.String()
+	for _, text := range []string{"Not active yet", "Show preview and activate", "nothing to import at the moment", ">Activate</button>"} {
+		if !strings.Contains(pages, text) {
+			t.Errorf("%q missing", text)
+		}
+	}
+	post("/sources/"+configs[0].ID+"/remove", nil)
+
 	forge.set(1, func(i *fakeIssue) {
 		i.Title, i.Body, i.Due = "rm +tag done", "Text <script>alert(1)</script>\n- [ ] step", "2027-03-04T23:59:59Z"
 	})

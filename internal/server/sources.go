@@ -448,10 +448,11 @@ const sourcesTemplate = `<h2>Sources</h2>
 <p>Import issues that are assigned to you as tasks. They are checked every 15 minutes.</p>
 {{range .Rows}}<section class="source" style="border:1px solid var(--border);border-radius:6px;padding:12px;margin:12px 0;">
 <h3 style="margin-top:0">{{.Name}}{{if ne .Name .Label}} <small>({{.Label}})</small>{{end}}{{if .Paused}} – paused{{end}}</h3>
-{{if not .Confirmed}}<p>Nothing has been imported yet. <a href="/sources/{{.ID}}/preview">Show preview</a></p>
+{{if not .Confirmed}}<div class="flash warning">Not active yet, so nothing is synced. Check the preview and activate the source there.</div>
 {{else if .Status.Error}}<div class="flash error">{{.Synced}}: {{.Status.Error}}</div>
 {{else if .Synced}}<p>Latest sync: {{.Synced}}, {{.Status.Result}}</p>{{else}}<p>Not synced since the app was started.</p>{{end}}
 <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+{{if not .Confirmed}}<form method="get" action="/sources/{{.ID}}/preview"><button type="submit">Show preview and activate</button></form>{{end}}
 {{if and .Confirmed (not .Paused)}}<form method="post" action="/sources/{{.ID}}/sync"><button type="submit">Sync now</button></form>{{end}}
 {{if .Confirmed}}<form method="post" action="/sources/{{.ID}}/{{if .Paused}}resume{{else}}pause{{end}}"><button type="submit">{{if .Paused}}Resume{{else}}Pause{{end}}</button></form>{{end}}
 <form method="post" action="/sources/{{.ID}}/remove" onsubmit="return confirm('Remove this source? Its tasks are kept.')"><button type="submit">Remove</button></form>
@@ -499,8 +500,9 @@ Create a token: {{range $i, $server := .Servers}}{{if $i}} · {{end}}<a href="{{
 const sourcePreviewTemplate = `<h2>Preview: {{.Source.Name}}</h2>
 {{if .Error}}<div class="flash error">{{.Error}}</div>
 <p><a href="/sources/{{.Source.ID}}/preview">Try again</a> · <a href="/sources">Back</a></p>
-{{else}}<p>Nothing has been changed yet: <strong>{{.Summary}}</strong>.</p>
+{{else}}{{if .Groups}}<p>Nothing has been changed yet: <strong>{{.Summary}}</strong>.</p>
+{{else}}<p><strong>There is nothing to import at the moment</strong>, because no open issue is assigned to you, or the token does not cover its repository. Activate the source anyway to import issues as soon as they are assigned to you.</p>{{end}}
 {{range .Groups}}<h3>{{.Label}}</h3><ul>{{range .Titles}}<li>{{.}}</li>{{end}}{{if .More}}<li>and {{.More}} more</li>{{end}}</ul>{{end}}
 {{if .Source.Close}}<p>When you complete one of these tasks, its issue is closed about 30 seconds later. Others may see that.</p>{{end}}
-<div style="display:flex;gap:8px"><form method="post" action="/sources/{{.Source.ID}}/confirm"><button type="submit">Import</button></form>
+<div style="display:flex;gap:8px"><form method="post" action="/sources/{{.Source.ID}}/confirm"><button type="submit">{{if .Groups}}Import and activate{{else}}Activate{{end}}</button></form>
 <form method="post" action="/sources/{{.Source.ID}}/remove"><button type="submit">Cancel</button></form></div>{{end}}`
