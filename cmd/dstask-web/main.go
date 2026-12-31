@@ -40,7 +40,12 @@ func main() {
 	// Init logging
 	applog.InitFromEnvFallback(cfg.Logging.Level)
 
+	sessionKey, err := config.SessionKey()
+	if err != nil {
+		applog.Warnf("phones must log in again after each restart: %v", err)
+	}
 	userStore := auth.NewInMemoryUserStore()
+	userStore.Salt = sessionKey
 	// Benutzer aus Datei
 	for _, u := range cfg.Users {
 		if u.Username == "" || u.PasswordHash == "" {
@@ -85,10 +90,8 @@ func main() {
 
 	srv := server.NewServerWithConfig(userStore, cfg)
 	srv.ListenAddr = listener.Addr().String()
-	if key, err := config.SessionKey(); err != nil {
-		applog.Warnf("phones must log in again after each restart: %v", err)
-	} else {
-		srv.UseSessionKey(key)
+	if sessionKey != nil {
+		srv.UseSessionKey(sessionKey)
 	}
 
 	stdlog.Printf("dstask web UI listening on %s", listenAddr)

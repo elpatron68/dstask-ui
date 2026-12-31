@@ -37,7 +37,7 @@ func TestLogin(t *testing.T) {
 	if rr := do("POST", "/login", "user=admin&password=wrong"); rr.Code != http.StatusUnauthorized || len(rr.Result().Cookies()) > 0 {
 		t.Errorf("wrong password: %d", rr.Code)
 	}
-	for next, want := range map[string]string{"": "/now", "/open?html=1": "/open?html=1", "//evil.example": "/now", "https://evil.example": "/now", `/\evil.example`: "/now"} {
+	for next, want := range map[string]string{"": "/now", "/open?html=1": "/open?html=1", "//evil.example": "/now", "https://evil.example": "/now", `/\evil.example`: "/now", "/\t/evil.example": "/now", "now": "/now", "/": "/", "/%09/evil.example": "/%09/evil.example"} {
 		rr := do("POST", "/login", url.Values{"user": {"admin"}, "password": {"admin"}, "next": {next}}.Encode())
 		if got := rr.Header().Get("Location"); rr.Code != http.StatusSeeOther || got != want {
 			t.Errorf("next %q leads to %q, want %q", next, got, want)

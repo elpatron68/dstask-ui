@@ -42,19 +42,23 @@ input{display:block;width:100%;margin-top:4px}
 </form>
 </body></html>`))
 
-// localPath returns path if it is a path of this app, else fallback.
-func localPath(path, fallback string) string {
-	u, err := url.Parse(path)
-	if err != nil || u.Host != "" || u.Scheme != "" || !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") || strings.Contains(path, `\`) {
-		return fallback
+// isLocalURL reports whether a path leads to a page of this app. Browsers treat
+// // and /\ as the start of another host, and ignore control characters.
+func isLocalURL(path string) bool {
+	if path == "" || path[0] != '/' || len(path) > 1 && (path[1] == '/' || path[1] == '\\') {
+		return false
 	}
-	return path
+	u, err := url.Parse(path) // refuses control characters
+	return err == nil && u.Scheme == "" && u.Host == "" && !strings.Contains(path, `\`)
 }
 
 // handleLogin is the login page for devices that opened the app with a QR code.
 // It is reachable without authentication.
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
-	user, next, message := r.FormValue("user"), localPath(r.FormValue("next"), "/now"), ""
+	user, next, message := r.FormValue("user"), r.FormValue("next"), ""
+	if !isLocalURL(next) {
+		next = "/now"
+	}
 	switch r.Method {
 	case http.MethodGet:
 		if current, _ := s.sessions.Username(r); current != "" && (user == "" || user == current) {
