@@ -12,7 +12,7 @@ Open an [issue](https://github.com/elpatron68/dstask-ui/issues). For a bug, plea
 
 **Remove tokens, passwords, names and addresses of private servers and the texts of your tasks first.** Never attach `~/.dstask-ui/sources.yaml`: it contains your access data.
 
-**Do not describe security problems in a public issue.** Report them [privately](https://github.com/elpatron68/dstask-ui/security/advisories/new) instead; only the maintainers can read the report.
+**Do not describe security problems in a public issue.** [SECURITY.md](SECURITY.md) describes how to report them privately.
 
 ## Connecting another service
 
@@ -20,7 +20,7 @@ Most services can be connected with a [plugin](docs/plugins.md), in any language
 
 ## Setup
 
-You need Git, [Go](https://go.dev/dl/) 1.22 or newer (macOS: 1.24 or newer) and [dstask](https://github.com/naggie/dstask). Python 3 is optional and used for the tests of the example plugins.
+You need Git, [Go](https://go.dev/dl/) 1.25 or newer and [dstask](https://github.com/naggie/dstask). Python 3 is optional and used for the tests of the example plugins.
 
 ```bash
 git clone https://github.com/elpatron68/dstask-ui.git
@@ -66,7 +66,7 @@ The same applies to sources: completing an imported task closes the real issue. 
 5. Update the `README.md` if endpoints, settings or the behaviour change.
 6. Open a pull request against `master`, and describe what changes for users and how you tested it.
 
-CI runs the tests on Linux, macOS and Windows, and on Linux also with Go 1.22, so do not use newer features of Go. The macOS test can wait a long time for a computer.
+CI runs the tests on Linux, macOS and Windows, and on Linux also with Go 1.25, so do not use newer features of Go. The macOS test can wait a long time for a computer.
 
 [AGENTS.md](AGENTS.md) describes the structure of the code, the conventions and known pitfalls. It is written for coding agents, but is just as useful for people.
 

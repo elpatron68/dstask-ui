@@ -58,12 +58,11 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(needs.plan.outputs.os) }}
-        # Go < 1.24 omits LC_UUID, which macOS 26 requires to start a binary
         go: [ '1.26.x' ]
         include:
           # Minimum version from go.mod
           - os: ubuntu-latest
-            go: '1.22.x'
+            go: '1.25.x'
     steps:
       - uses: actions/checkout@v7
       - name: Setup Go
