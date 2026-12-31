@@ -118,6 +118,18 @@ With HTTPS, a phone can install the second screen as an app and keeps the displa
 
 `tailscale serve status` shows the current setup, and `tailscale serve reset` removes everything that Tailscale serves on this computer. Do not use `tailscale funnel`: it makes the app available to the whole internet. Note that the certificate makes the name of your computer and tailnet public in the certificate transparency logs, but not the app.
 
+Instead of steps 2 and 3, you can use an example script that starts the app and `tailscale serve` together and ends both with Ctrl+C: [`start.sh`](examples/tailscale/start.sh) for Linux and macOS, [`start.ps1`](examples/tailscale/start.ps1) for Windows. Copy it and adapt the settings at the top. It refuses to serve the app with the default password, and does not change a permanent setup made with `--bg`.
+
+```bash
+BIN=~/Downloads/dstask-web ./start.sh
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start.ps1 -Bin "$HOME\Downloads\dstask-web.exe"
+```
+
+The scripts can also set environment variables of the app. **A password in a script is stored in plain text: everyone who can read the file or a copy of it can log in.** Prefer a `passwordHash` in `config.yaml`, or let the script ask for the password at each start; both scripts contain a line for this.
+
 The computer must be on. If it cannot be reached, the installed app says so and reconnects by itself.
 
 ## Sources: issues and tasks of other apps
