@@ -27,6 +27,9 @@ func TestDefaultHasReasonableValues(t *testing.T) {
 	if !cfg.AutoSync {
 		t.Fatalf("expected AutoSync default true")
 	}
+	if !cfg.UpdateCheck {
+		t.Fatalf("expected UpdateCheck default true")
+	}
 }
 
 func TestLoadEnvOverrides(t *testing.T) {
@@ -36,6 +39,7 @@ func TestLoadEnvOverrides(t *testing.T) {
 	t.Setenv("DSTWEB_UI_SHOW_CMDLOG", "0")
 	t.Setenv("DSTWEB_CMDLOG_MAX", "50")
 	t.Setenv("DSTWEB_GIT_AUTOSYNC", "false")
+	t.Setenv("DSTWEB_UPDATE_CHECK", "false")
 
 	cfg, err := Load(filepath.Join(t.TempDir(), "does_not_exist.yaml"))
 	if err != nil {
@@ -58,6 +62,9 @@ func TestLoadEnvOverrides(t *testing.T) {
 	}
 	if cfg.AutoSync {
 		t.Fatalf("AutoSync expected false via env override")
+	}
+	if cfg.UpdateCheck {
+		t.Fatalf("UpdateCheck expected false via env override")
 	}
 }
 

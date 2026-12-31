@@ -80,6 +80,7 @@ Then open <http://localhost:8080/> and log in. Without `DSTWEB_PASS`, the passwo
 - **[Sources](#sources-issues-and-tasks-of-other-apps)**: import issues from GitHub, GitLab, Gitea, Forgejo and Codeberg, and tasks from Google Tasks and CalDAV servers such as OpenTodo or Nextcloud. [Plugins](docs/plugins.md) connect further services
 - **Several users**, each with their own task repository if you [configure](#configuration) it
 - **Help**: "More" → "Help" explains filters, batch actions and the other features in the app
+- **Update check**: the home page tells you when a new version is available, see [Configuration](#configuration)
 - **Command log**: the footer shows the latest dstask commands
 - Dark mode, following the setting of your system
 
@@ -176,6 +177,7 @@ The settings are in `~/.dstask-ui/config.yaml` (Windows: `%USERPROFILE%\.dstask-
 listen: "127.0.0.1:8080"        # this computer only; ":8080" for all networks
 autoSync: true                  # sync after each change if there is a remote
 dstaskAutoUpdate: true          # install a suitable dstask if it is missing or too old
+updateCheck: true               # look for a new version once a day
 # dstaskBin: "/usr/local/bin/dstask"   # default: search in PATH
 users:                          # if empty, DSTWEB_USER and DSTWEB_PASS are used
   - username: "alice"
@@ -199,6 +201,7 @@ Environment variables have priority over the file, and `-listen` has priority ov
 | `DSTWEB_LISTEN` | `listen` |
 | `DSTWEB_DSTASK_BIN` | `dstaskBin` |
 | `DSTWEB_DSTASK_AUTOUPDATE` | `dstaskAutoUpdate` (`true` or `false`) |
+| `DSTWEB_UPDATE_CHECK` | `updateCheck` (`true` or `false`) |
 | `DSTWEB_GIT_AUTOSYNC` | `autoSync` (`true` or `false`) |
 | `DSTWEB_LOG_LEVEL` | `logging.level` |
 | `DSTWEB_UI_SHOW_CMDLOG`, `DSTWEB_CMDLOG_MAX` | `ui.showCommandLog`, `ui.commandLogMax` |
@@ -206,6 +209,8 @@ Environment variables have priority over the file, and `-listen` has priority ov
 To use the app from other devices, set `listen: ":8080"` and your own password. With the default password, the app refuses to start on a network address.
 
 With several users, enter a repository for each of them. Users without an entry share the `~/.dstask` of the account that runs the app.
+
+**Update check:** the app asks GitHub at the start and once a day for the latest release. It sends nothing about you or your tasks, not even your version; GitHub sees your IP address. Nothing is downloaded or installed: the home page and "More" → "Version" only show a link. Switch it off with `updateCheck: false`.
 
 **Paths in `repos`** may lead to a `.dstask` directory or to the directory that contains it. `~` is your home directory, and environment variables such as `$HOME` are replaced, on Windows also `%USERPROFILE%`. In double quotes, YAML needs two backslashes: `"C:\\Users\\alice\\.dstask"`.
 
@@ -320,7 +325,6 @@ go build -o bin/dstask-web ./cmd/dstask-web
 ## Roadmap / Next steps
 
 - Optional OIDC auth (e.g., Azure AD)
-- Help page (display `usage.md` in app)
 
 ## Contributing
 
