@@ -34,6 +34,7 @@ known vulnerabilities concern the app.
 | `internal/server/batch.go` | Actions and changes for several selected tasks |
 | `internal/server/help.go` | Help page; its filter examples are tested with dstask |
 | `internal/server/messages.go` | Texts of the messages after actions |
+| `internal/service/`, `cmd/dstask-web/service.go` | `dstask-web service`: automatic start with systemd, launchd and the Task Scheduler. Tests must only record the commands: never register anything on the computer of the user |
 | `internal/version/`, `internal/server/updatecheck.go` | Version of the app, daily check for a new release |
 | `internal/server/links.go` | Links from tasks, tags and projects to the edit page and filtered lists |
 | `internal/server/taskmusic.go` | Station of a task: saving from the forms, player tokens |

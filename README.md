@@ -53,89 +53,34 @@ $env:DSTWEB_PASS = 'your-password'
 Then open <http://localhost:8080/> and log in. Without `DSTWEB_PASS`, the password is `admin`, and only this computer can reach the app. Use `-listen 127.0.0.1:3000` for another port. To save password and settings permanently, see [Configuration](#configuration). The app can also [start automatically](#start-automatically).
 
 ### Start automatically
-The app can start by itself when you log in. Set it up for your own user, not as a service of the system: it needs your `~/.dstask`, your Git settings and your access to the Git remote.
-
-First save your password as `passwordHash` in `config.yaml`, see [Configuration](#configuration); variables such as `DSTWEB_PASS` from your terminal do not apply here. If dstask is installed but not found, enter its full path as `dstaskBin`, because the `PATH` can differ as well. If the app is still running in a terminal, end it first, because both would use the same port.
-
-#### Linux (systemd)
-Save the program as `~/.local/bin/dstask-web`, make it executable, and run:
+Run the downloaded program once with `service install`, for example:
 
 ```bash
-mkdir -p ~/.config/systemd/user
-cat > ~/.config/systemd/user/dstask-web.service <<'EOF'
-[Unit]
-Description=dstask-web
-
-[Service]
-ExecStart=%h/.local/bin/dstask-web
-Restart=on-failure
-RestartSec=10
-
-[Install]
-WantedBy=default.target
-EOF
-systemctl --user daemon-reload
-systemctl --user enable --now dstask-web
+./dstask-web-linux-amd64 service install          # Linux, macOS
 ```
-
-- State and messages: `systemctl --user status dstask-web` and `journalctl --user -u dstask-web`
-- Update: replace the program, then run `systemctl --user restart dstask-web`
-- Remove: `systemctl --user disable --now dstask-web`, then delete the file `dstask-web.service`
-- To start it with the computer, even if you are not logged in, run `loginctl enable-linger` once. The sync then cannot use an SSH key with a passphrase, unless you have unlocked it.
-
-#### Windows (Task Scheduler)
-Save the program as `%LOCALAPPDATA%\Programs\dstask-web\dstask-web.exe`, and run in PowerShell:
 
 ```powershell
-$exe = "$env:LOCALAPPDATA\Programs\dstask-web\dstask-web.exe"
-$task = @{
-    TaskName = 'dstask-web'
-    Action   = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless `"$exe`""
-    Trigger  = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
-    Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
-}
-Register-ScheduledTask @task
-Start-ScheduledTask dstask-web
+.\dstask-web-windows-amd64.exe service install    # Windows
 ```
 
-`conhost.exe --headless` starts the program without a window. Its messages are not visible then: if the app does not answer, start it in a terminal to see them. If Windows denies access, use a PowerShell window with "Run as administrator" for these commands.
+This copies the program to the usual place for programs of a single user, starts it, and starts it again whenever you log in. It needs no administrator rights and changes nothing in your tasks and settings.
 
-- Stop: `Stop-Process -Name dstask-web`
-- Update: stop it, replace the program, then run `Start-ScheduledTask dstask-web`
-- Remove: stop it, then run `Unregister-ScheduledTask dstask-web`
+| System | Program | Started by | Messages |
+|---|---|---|---|
+| Linux | `~/.local/bin/dstask-web` | systemd (`~/.config/systemd/user/dstask-web.service`) | `journalctl --user -u dstask-web` |
+| Windows | `%LOCALAPPDATA%\Programs\dstask-web\dstask-web.exe` | Task Scheduler (`dstask-web`), without a window | `dstask-web.log` in the same directory |
+| macOS | `~/.local/bin/dstask-web` | launchd (`~/Library/LaunchAgents/io.github.elpatron68.dstask-web.plist`) | `~/Library/Logs/dstask-web.log` |
 
-The program cannot run as a Windows service (`sc.exe create`).
+- **Password:** if `config.yaml` contains no user yet, the command takes the password from `DSTWEB_PASS` or asks for one, and saves its hash there. After that, the app no longer uses `DSTWEB_USER` and `DSTWEB_PASS`.
+- **Settings:** use `config.yaml`, see [Configuration](#configuration). Variables from your terminal do not apply here.
+- **Update:** download the new version and run it with `service install` again.
+- **State:** `service status`
+- **Remove:** `service uninstall`. The program, your settings and your tasks stay.
+- **Address already in use:** end a dstask-web that still runs in a terminal first.
+- **Linux:** to start the app with the computer, even if you are not logged in, run `loginctl enable-linger` once. The sync can then only use an SSH key without a passphrase.
+- **macOS:** this follows the documentation of launchd, but **has not been tested on a Mac yet**. If macOS refuses to start the downloaded program, see [Install](#install). Reports are welcome.
 
-#### macOS (launchd)
-**These steps follow the documentation of launchd, but have not been tested on a Mac yet.** Reports are welcome.
-
-Save the program as `~/.local/bin/dstask-web`, make it executable, and start it once in a terminal to see that macOS allows it (see [Install](#install)). Then end it with Ctrl+C and run:
-
-```bash
-mkdir -p ~/Library/LaunchAgents
-cat > ~/Library/LaunchAgents/io.github.elpatron68.dstask-web.plist <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>io.github.elpatron68.dstask-web</string>
-  <key>ProgramArguments</key>
-  <array><string>$HOME/.local/bin/dstask-web</string></array>
-  <key>EnvironmentVariables</key>
-  <dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
-  <key>StandardErrorPath</key><string>$HOME/Library/Logs/dstask-web.log</string>
-  <key>StandardOutPath</key><string>$HOME/Library/Logs/dstask-web.log</string>
-</dict>
-</plist>
-EOF
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.elpatron68.dstask-web.plist
-```
-
-- Messages: `~/Library/Logs/dstask-web.log`
-- Update: replace the program, then run `launchctl kickstart -k gui/$(id -u)/io.github.elpatron68.dstask-web`
-- Remove: `launchctl bootout gui/$(id -u)/io.github.elpatron68.dstask-web`, then delete the `.plist` file
+The app runs as your user and not as a service of the whole system, because it needs your tasks, your Git settings and your access to the Git remote.
 
 ### First-start behavior (setup flow)
 - **dstask binary check**: The binary is taken from `config.yaml` or discovered via PATH. If it is missing or older than 1.2, the app downloads dstask v1.4.0 from the official GitHub releases, verifies its checksum and installs it to `~/.dstask-ui/bin` for its own use. Your existing installation is not changed.
@@ -165,6 +110,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.elpatron68.dst
 - **[Sources](#sources-issues-and-tasks-of-other-apps)**: import issues from GitHub, GitLab, Gitea, Forgejo and Codeberg, and tasks from Google Tasks and CalDAV servers such as OpenTodo or Nextcloud. [Plugins](docs/plugins.md) connect further services
 - **Several users**, each with their own task repository if you [configure](#configuration) it
 - **Help**: "More" → "Help" explains filters, batch actions and the other features in the app
+- **Starts by itself** when you log in, if you [install it](#start-automatically) as a service
 - **Update check**: the home page tells you when a new version is available, see [Configuration](#configuration)
 - **Command log**: the footer shows the latest dstask commands
 - Dark mode, following the setting of your system
