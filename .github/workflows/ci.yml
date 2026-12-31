@@ -30,15 +30,18 @@ jobs:
     outputs:
       os: ${{ steps.select.outputs.os }}
     steps:
-      # macOS runners are scarce and can block a release for hours. A tag does
-      # not need one if CI has already passed on master for the same commit.
+      # macOS runners are scarce and can block a change for hours. Pull requests
+      # are tested on macOS after the merge, on master. A tag does not need
+      # macOS if CI has already passed on master for the same commit.
       - name: Select platforms
         id: select
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           os='["ubuntu-latest","macos-latest","windows-latest"]'
-          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            os='["ubuntu-latest","windows-latest"]'
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
             passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=master&event=push&status=success" --jq .total_count) || passed=0
             if [ "$passed" -gt 0 ]; then
               echo "CI has passed on master for $GITHUB_SHA, skipping macOS"

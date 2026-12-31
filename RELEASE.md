@@ -19,6 +19,7 @@ This document describes the release process and changelog conventions for dstask
 
 ## How to cut a release
 1. Ensure CI is green on `master` for the commit to be tagged (build + tests + staticcheck).
+   This includes the macOS test, which does not run for pull requests: never tag a commit without it.
    The tag run then skips the macOS test, because macOS runners are often not available. Otherwise it runs all tests.
 2. Create and push a tag:
    ```bash
