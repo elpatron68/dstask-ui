@@ -32,6 +32,7 @@ known vulnerabilities concern the app.
 | `internal/server/tasklist.go` | Shared handler for all task lists |
 | `internal/server/actions.go` | Arguments for task actions, history page, undo |
 | `internal/server/batch.go` | Actions and changes for several selected tasks |
+| `internal/server/help.go` | Help page; its filter examples are tested with dstask |
 | `internal/server/links.go` | Links from tasks, tags and projects to the edit page and filtered lists |
 | `internal/server/taskmusic.go` | Station of a task: saving from the forms, player tokens |
 | `internal/server/autosync.go` | Background sync after changes, reports failures once |
@@ -168,4 +169,5 @@ leave files in the repository or need network access.
   (details in `RELEASE.md`).
 - Pushing a `v*` tag publishes a GitHub release. Never push tags unless asked.
 - Never commit credentials or a personal `config.yaml`; the one in the repo is an example.
+- Update `internal/server/help.go` when a feature that it explains changes.
 - Update `README.md` when endpoints, configuration or environment variables change.

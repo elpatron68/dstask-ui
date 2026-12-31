@@ -79,6 +79,7 @@ Then open <http://localhost:8080/> and log in. Without `DSTWEB_PASS`, the passwo
 - **[Second screen](#second-screen)**: active and next tasks on a phone or tablet, which can install it as an app
 - **[Sources](#sources-issues-and-tasks-of-other-apps)**: import issues from GitHub, GitLab, Gitea, Forgejo and Codeberg, and tasks from Google Tasks and CalDAV servers such as OpenTodo or Nextcloud. [Plugins](docs/plugins.md) connect further services
 - **Several users**, each with their own task repository if you [configure](#configuration) it
+- **Help**: "More" → "Help" explains filters, batch actions and the other features in the app
 - **Command log**: the footer shows the latest dstask commands
 - Dark mode, following the setting of your system
 
@@ -259,6 +260,7 @@ go build -o bin/dstask-web ./cmd/dstask-web
 ## Endpoints
 
 - `/` home
+- `/help` help page
 - `/healthz` (answers `ok`, without login)
 - `/next`, `/open`, `/active`, `/paused`, `/unorganised`, `/resolved` (plaintext)
   - HTML view: `?html=1` (e.g. `/open?html=1`)

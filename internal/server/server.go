@@ -131,6 +131,10 @@ details.music summary{cursor:pointer}
 details.music > div{margin:6px 0 0 16px}
 .results{max-height:160px;overflow:auto;margin:6px 0 0 16px;padding:6px 6px 6px 24px;border:1px solid var(--border)}
 .results:empty{display:none}
+.help{max-width:800px;line-height:1.5}
+.help h3{margin:28px 0 8px;scroll-margin-top:12px}
+.help li{margin:4px 0}
+.help code{background:var(--subtle);padding:2px 4px;border-radius:3px}
 .batch-edit:not([hidden]){display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:8px 0}
 .stations{list-style:none;display:flex;flex-wrap:wrap;gap:6px;max-height:160px;overflow:auto;margin:6px 0;padding:0}
 .stations li{display:flex;max-width:100%;border:1px solid var(--border);border-radius:6px;overflow:hidden}
@@ -542,6 +546,7 @@ function dstaskFlash(){
     <a href="/sources" class="{{if eq .Active "sources"}}active{{end}}" title="Import issues from GitHub and other services">Sources</a>
     <a href="/now" target="_blank" title="Active and next tasks, for a phone or tablet">Second screen</a>
     <a href="/connect" class="{{if eq .Active "connect"}}active{{end}}">Connect phone</a>
+    <a href="/help" class="{{if eq .Active "help"}}active{{end}}">Help</a>
     <a href="/version" class="{{if eq .Active "version"}}active{{end}}">Version</a>
   </div></details>
   <a href="/tasks/new" class="new {{if eq .Active "new"}}active{{end}}">+ New task</a>
@@ -2347,6 +2352,7 @@ git push -u origin master</pre>`
 	s.mux.HandleFunc("/sources/", s.handleSources)
 	s.mux.HandleFunc("/logout", s.handleLogout)
 	s.mux.HandleFunc("/history", s.historyHandler)
+	s.mux.HandleFunc("/help", s.handleHelp)
 }
 
 // ensureCSRFToken ensures a CSRF token cookie exists for the request and returns the token.

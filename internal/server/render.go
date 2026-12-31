@@ -208,6 +208,7 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
   </label>{{end}}
   <button type="submit" style="margin-left:8px;">Filter</button>
   <a href="?html=1" style="margin-left:8px;">Reset</a>
+  <a href="/help#filter" style="margin-left:8px;" title="How to filter">Help</a>
 </form>
 <script>
 // Show only the date fields that the selected due filter uses
