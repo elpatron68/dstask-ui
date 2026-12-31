@@ -216,74 +216,20 @@ func normalizeTag(tag string) string {
 	return tag
 }
 
-// summaryTokens zerlegt die Summary in Tokens und entfernt führende/nützliche '/'-Notentrenner,
-// damit nachfolgende Operatoren (+tag, project:) nicht als Note gewertet werden.
-// URLs werden als vollständige Tokens erhalten.
+// summaryTokens splits a summary into arguments for dstask, which finds
+// operators such as +tag among them. dstask reads everything after a "/" that
+// stands alone as note, so such a slash is joined with the word before it.
 func summaryTokens(summary string) []string {
-	s := strings.TrimSpace(summary)
-	if s == "" {
-		return nil
-	}
-
-	// URL-Regex (gleiches Pattern wie in extractURLs)
-	urlRe := regexp.MustCompile(`https?://[^\s<>"{}|\\^` + "`" + `\[\]]+`)
-
-	// Finde alle URLs und ihre Positionen
-	type urlMatch struct {
-		url        string
-		start, end int
-	}
-	var urls []urlMatch
-	for _, match := range urlRe.FindAllStringIndex(s, -1) {
-		urls = append(urls, urlMatch{
-			url:   s[match[0]:match[1]],
-			start: match[0],
-			end:   match[1],
-		})
-	}
-
-	// Ersetze URLs durch Platzhalter, um sie zu schützen
-	urlPlaceholders := make(map[string]string)
-	for i, url := range urls {
-		placeholder := fmt.Sprintf("__URL_PLACEHOLDER_%d__", i)
-		urlPlaceholders[placeholder] = url.url
-		// Ersetze URL durch Platzhalter (rückwärts, um Indizes nicht zu verschieben)
-	}
-
-	// Baue String mit Platzhaltern auf
-	result := strings.Builder{}
-	lastEnd := 0
-	for i, url := range urls {
-		// Text vor URL
-		if url.start > lastEnd {
-			result.WriteString(s[lastEnd:url.start])
-		}
-		// Platzhalter für URL
-		result.WriteString(fmt.Sprintf("__URL_PLACEHOLDER_%d__", i))
-		lastEnd = url.end
-	}
-	// Rest nach letzter URL
-	if lastEnd < len(s) {
-		result.WriteString(s[lastEnd:])
-	}
-	protected := result.String()
-
-	// Ersetze '/' durch Leerzeichen (nur außerhalb von URLs, die wir schon geschützt haben)
-	protected = strings.ReplaceAll(protected, "/", " ")
-
-	// Splitte in Tokens
-	fields := strings.Fields(protected)
-
-	// Ersetze Platzhalter wieder durch URLs
-	tokens := make([]string, 0, len(fields))
-	for _, field := range fields {
-		if url, ok := urlPlaceholders[field]; ok {
-			tokens = append(tokens, url)
+	var tokens []string
+	for _, word := range strings.Fields(summary) {
+		if word != "/" {
+			tokens = append(tokens, word)
+		} else if n := len(tokens); n > 0 && !isFilterOperator(tokens[n-1]) {
+			tokens[n-1] += " /"
 		} else {
-			tokens = append(tokens, field)
+			tokens = append(tokens, " /")
 		}
 	}
-
 	return tokens
 }
 

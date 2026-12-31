@@ -3,6 +3,9 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -58,41 +61,36 @@ func TestExtractURLs(t *testing.T) {
 }
 
 func TestSummaryTokens(t *testing.T) {
-	tests := []struct {
-		input        string
-		wantContains string // Token sollte enthalten sein
-	}{
-		{"test http://localhost:8080 tasks", "http://localhost:8080"},
-		{"fix bug https://example.com/page with details", "https://example.com/page"},
-		{"task / note separator", "task"},                                              // '/' sollte entfernt werden (außerhalb URLs)
-		{"task https://example.com/path with / separator", "https://example.com/path"}, // URL sollte intakt bleiben
+	for in, want := range map[string][]string{
+		"":                          nil,
+		" see  http://localhost/a ": {"see", "http://localhost/a"},
+		"TCP/IP and /etc/hosts":     {"TCP/IP", "and", "/etc/hosts"},
+		"a / b / / c":               {"a /", "b / /", "c"},
+		"+tag / a":                  {"+tag", " /", "a"},
+		"/ a":                       {" /", "a"},
+	} {
+		if got := summaryTokens(in); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
 	}
+}
 
-	for _, tt := range tests {
-		tokens := summaryTokens(tt.input)
-		found := false
-		for _, token := range tokens {
-			if strings.Contains(token, tt.wantContains) {
-				found = true
-				break
-			}
-		}
-		if !found {
-			t.Errorf("summaryTokens(%q) should contain %q, got tokens: %v", tt.input, tt.wantContains, tokens)
+func TestDstask_SlashInSummary(t *testing.T) {
+	s, post, _ := newDstaskTestServer(t, t.TempDir())
+	titles := []string{"TCP/IP and /etc/hosts", "tea / coffee", "see https://example.com/a/b"}
+	for _, title := range titles {
+		post("/tasks", url.Values{"summary": {title}, "tags": {"x"}, "notes": {"note"}})
+	}
+	for i, title := range titles {
+		id := strconv.Itoa(i + 1)
+		task := s.findTask("admin", id, id)
+		if str(task["summary"]) != title || len(taskTags(task)) != 1 || strings.TrimSpace(str(task["notes"])) != "note" {
+			t.Errorf("%q: %v", title, task)
 		}
 	}
-
-	// Spezieller Test: URL sollte als ein Token kommen
-	tokens := summaryTokens("test http://localhost:8080 new")
-	urlFound := false
-	for _, token := range tokens {
-		if token == "http://localhost:8080" {
-			urlFound = true
-			break
-		}
-	}
-	if !urlFound {
-		t.Errorf("summaryTokens should preserve URL as single token, got: %v", tokens)
+	post("/templates", url.Values{"summary": {"either / or"}, "tags": {"x"}})
+	if task := s.findTask("admin", "4", "show-templates"); str(task["summary"]) != "either / or" || len(taskTags(task)) != 1 {
+		t.Errorf("template: %v", task)
 	}
 }
 
