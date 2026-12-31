@@ -320,7 +320,7 @@ function batchFields(){
       {{if not $.Resolved}}<td><input type="checkbox" name="ids" value="{{.id}}" form="batchForm" aria-label="Select task {{.id}}"/></td>
       <td class="wide">{{.id}}</td>{{end}}
       <td class="wide"><span class="badge status {{.status}}">{{.status}}</span></td>
-      <td style="white-space:pre-wrap;overflow-wrap:anywhere;">{{summaryHTML .id .summary}}{{with .station}} <button type="button" class="play-station" title="Play {{.Name}}" data-id="{{.ID}}" data-name="{{.Name}}" data-url="{{.URL}}" data-vol="{{.Volume}}" data-muted="{{.Muted}}">🎵</button>{{end}}{{if .hasNotes}} <span class="hovercard" style="white-space:normal;"><span class="label" title="Show notes">📝</span>
+      <td style="white-space:pre-wrap;overflow-wrap:anywhere;">{{summaryHTML .id .summary}}{{with .time}} <span class="running" title="Active since {{.Since.Format "2006-01-02 15:04"}}, {{duration .Total}} in total">active for {{duration .Running}}</span>{{end}}{{with .station}} <button type="button" class="play-station" title="Play {{.Name}}" data-id="{{.ID}}" data-name="{{.Name}}" data-url="{{.URL}}" data-vol="{{.Volume}}" data-muted="{{.Muted}}">🎵</button>{{end}}{{if .hasNotes}} <span class="hovercard" style="white-space:normal;"><span class="label" title="Show notes">📝</span>
           <div class="card"><div class="notes-content">{{renderMarkdown .notes}}</div></div>
         </span>{{end}}</td>
       <td class="wide">{{with .project}}<a class="filter" href="{{call $.FilterURL (projectOp .)}}" title="Filter by this project">{{.}}</a>{{end}}</td>
@@ -413,6 +413,10 @@ function batchFields(){
 	// Build enriched rows only for the sorted & paginated slice
 	sortedPaginated := rows[start:end]
 	rowsAny := make([]map[string]any, 0, len(sortedPaginated))
+	var times map[string]*taskTime
+	if slices.ContainsFunc(sortedPaginated, func(row map[string]string) bool { return row["status"] == "active" }) {
+		times = s.taskTimes(username)
+	}
 	for _, m := range sortedPaginated {
 		status := strings.ToLower(m["status"])
 		canStart := status == "pending" || status == "paused"
@@ -430,6 +434,9 @@ function batchFields(){
 		}
 		if ds, ok := m["due"]; ok {
 			mm["due"] = formatDue(ds)
+		}
+		if t := times[m["uuid"]]; canStop && t != nil && !t.Since.IsZero() {
+			mm["time"] = t
 		}
 		mm["canStart"] = canStart
 		mm["canStop"] = canStop

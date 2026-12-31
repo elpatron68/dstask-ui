@@ -16,7 +16,7 @@ const nowNextTasks = 8
 // nowTemplate is the page for a second screen, such as a phone next to the
 // computer. It replaces #now regularly. Tasks are addressed by UUID, because
 // their numbers may have changed since the page was loaded.
-var nowTemplate = template.Must(template.New("now").Funcs(template.FuncMap{"renderMarkdown": renderMarkdown}).Parse(touchHead + `h2{font-size:15px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:20px 0 8px}
+var nowTemplate = template.Must(template.New("now").Funcs(template.FuncMap{"renderMarkdown": renderMarkdown, "duration": formatDuration}).Parse(touchHead + `h2{font-size:15px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:20px 0 8px}
 form{margin:0}
 .active{border:1px solid var(--greenline);border-left-width:6px;border-radius:12px;padding:16px;margin-bottom:12px}
 .active .summary{font-size:28px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
@@ -38,6 +38,7 @@ form{margin:0}
 {{range .Active}}<section class="active">
   <div class="summary">{{.summary}}</div>
   {{template "meta" .}}
+  {{with .time}}<div class="meta">active for {{duration .Running}}{{if gt (len .Phases) 1}} · {{duration .Total}} in total{{end}}</div>{{end}}
   {{with .notes}}<div class="notes">{{renderMarkdown .}}</div>{{end}}
   <div class="buttons">
     <form method="post" action="/now"><input type="hidden" name="uuid" value="{{.uuid}}"><button name="action" value="stop">Stop</button></form>
@@ -104,6 +105,7 @@ func (s *Server) handleNow(w http.ResponseWriter, r *http.Request) {
 	}
 	tasks, _ := decodeTasksJSONFlexible(res.Stdout)
 	var active, next []map[string]any
+	var times map[string]*taskTime
 	for _, row := range buildRowsFromTasks(tasks, "") {
 		task := map[string]any{"overdue": isOverdue(row["due"])}
 		for k, v := range row {
@@ -111,6 +113,12 @@ func (s *Server) handleNow(w http.ResponseWriter, r *http.Request) {
 		}
 		task["due"] = formatDue(row["due"])
 		if row["status"] == "active" {
+			if times == nil {
+				times = s.taskTimes(username)
+			}
+			if t := times[row["uuid"]]; t != nil && !t.Since.IsZero() {
+				task["time"] = t
+			}
 			active = append(active, task)
 		} else if len(next) < nowNextTasks {
 			next = append(next, task)

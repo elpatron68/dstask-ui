@@ -70,6 +70,9 @@ const helpPage = `<div class="help">
   <li><a href="/templates">Templates</a> are patterns for tasks that you need repeatedly.</li>
 </ul>
 
+<h3 id="time">Time</h3>
+<p>dstask records when you start, stop and complete a task. From this, <a href="/time">Time</a> calculates how long your tasks were active, also for the past, with sums for tasks, projects and days. Lists and the second screen show how long a task has been active, and the page of a task shows all its times. Breaks without "stop" count as well, and tasks completed without "start" have no time.</p>
+
 <h3 id="undo">Undo</h3>
 <p>The button "Undo" takes back the last change. The <a href="/history">history</a> shows the latest changes and can undo several at once. An undo can be undone as well.</p>
 

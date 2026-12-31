@@ -103,6 +103,7 @@ The app runs as your user and not as a service of the whole system, because it n
 - **Context**: show, set and clear it; an active context is shown above the lists
 - **Templates**: create, edit and delete templates, and create tasks from them
 - **Undo**: roll back the last action with the button in the navigation, or several changes at once on the history page
+- **Time**: how long your tasks were active, calculated from the history of dstask, with sums for tasks, projects and days, and a CSV download
 - **Links**: addresses in summaries and notes are clickable; "Open URLs" lists all of a task
 - **[Radio stations](#radio-stations)**: a station for each task, which starts and stops with it
 - **[Sync](#sync)** with a Git remote after every change, including the stations
@@ -322,6 +323,7 @@ go build -o bin/dstask-web ./cmd/dstask-web
 - `/templates` (GET list, POST create), `/templates/new` (form), `/templates/{id}/edit` (GET form, POST update), `POST /templates/{id}/delete`
 - `/history` (latest changes with undo buttons)
 - `POST /undo` (roll back the last action, or the latest `steps` changes; with `head`, only if that commit is still the latest)
+- `/time` (how long tasks were active; `range=today|week|month|custom`, `from` and `to` as dates, `format=csv`)
 - `/now` (second screen: active and next tasks; POST start, stop, done)
 - `/connect` (QR code that opens the second screen on a phone)
 - `/manifest.webmanifest`, `/sw.js`, `/icon-*.png`, `/apple-touch-icon.png` (installable app, without login)

@@ -82,10 +82,12 @@ func NewServerWithConfig(userStore auth.UserStore, cfg *config.Config) *Server {
 		"projectOp":      projectOperator,
 		"listURL":        listURL,
 		"navMore":        navMore,
+		"duration":       formatDuration,
 		"updateInfo":     s.updateInfo,
 		"currentUser":    func() string { return "" }, // see page
 	})
 	template.Must(baseTpl.New("updateNotice").Parse(updateNotice))
+	template.Must(baseTpl.New("taskTime").Parse(taskTimeTemplate))
 	template.Must(baseTpl.New("musicFields").Parse(musicFieldsTemplate))
 	s.layoutTpl = template.Must(baseTpl.Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>dstask</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
@@ -107,6 +109,7 @@ tbody tr:nth-child(even){background:var(--stripe)}
 .table-mono, .table-mono th, .table-mono td, table, th, td {font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace}
 table, th, td, table pre {font-size:13px}
 .badge{display:inline-block;padding:2px 6px;border-radius:12px;font-size:inherit;line-height:1}
+.running{color:var(--muted);font-size:12px;white-space:nowrap}
 .badge.status.active{background:var(--green);color:var(--greenfg)}
 .badge.status.pending{background:var(--indigo);color:var(--indigofg)}
 .badge.status.paused{background:var(--yellow);color:var(--yellowfg)}
@@ -552,6 +555,7 @@ function dstaskFlash(){
     <a href="/templates" class="{{if eq .Active "templates"}}active{{end}}">Templates</a>
     <a href="/context" class="{{if eq .Active "context"}}active{{end}}">Context</a>
     <a href="/history" class="{{if eq .Active "history"}}active{{end}}">History</a>
+    <a href="/time" class="{{if eq .Active "time"}}active{{end}}" title="How long your tasks were active">Time</a>
     <a href="/sources" class="{{if eq .Active "sources"}}active{{end}}" title="Import issues from GitHub and other services">Sources</a>
     <a href="/now" target="_blank" title="Active and next tasks, for a phone or tablet">Second screen</a>
     <a href="/connect" class="{{if eq .Active "connect"}}active{{end}}">Connect phone</a>
@@ -1900,6 +1904,7 @@ func (s *Server) routes() {
 			_, _ = t.New("content").Parse(`
 <h2>Edit task #{{.TaskID}}</h2>
 {{if .SourceURL}}<p><a href="{{.SourceURL}}" target="_blank" rel="noopener noreferrer">Open in {{.SourceName}}</a></p>{{end}}
+{{template "taskTime" .}}
 <form method="post" action="/tasks/{{.TaskID}}/edit">
   <input type="hidden" name="return_to" value="{{.Referer}}"/>
   <div><label>Summary: <input name="summary" value="{{.Summary}}" required style="width:60%"></label></div>
@@ -1974,6 +1979,7 @@ func (s *Server) routes() {
 				"Flash":              s.getFlash(r),
 				"SourceName":         sourceName,
 				"SourceURL":          sourceURL,
+				"Time":               s.taskTimes(username)[str(firstOf(task, "uuid", "UUID"))],
 				"TaskID":             id,
 				"Summary":            summary,
 				"Project":            project,
@@ -2365,6 +2371,7 @@ git push -u origin master</pre>`
 	s.mux.HandleFunc("/sources/", s.handleSources)
 	s.mux.HandleFunc("/logout", s.handleLogout)
 	s.mux.HandleFunc("/history", s.historyHandler)
+	s.mux.HandleFunc("/time", s.handleTime)
 	s.mux.HandleFunc("/help", s.handleHelp)
 }
 

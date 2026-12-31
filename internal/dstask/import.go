@@ -18,6 +18,7 @@ var taskStatuses = []string{"active", "pending", "paused", "delegated", "deferre
 type TaskFile struct {
 	Status  string
 	Summary string    `yaml:"summary"`
+	Project string    `yaml:"project"`
 	Due     time.Time `yaml:"due"`
 	Changed time.Time `yaml:"-"` // when the file was written
 

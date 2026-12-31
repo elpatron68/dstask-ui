@@ -21,6 +21,9 @@ import (
 type Runner struct {
 	cfg   *config.Config
 	locks sync.Map // see Lock
+
+	phasesMu sync.Mutex // guards phases
+	phases   map[string]phaseCache
 }
 
 func NewRunner(cfg *config.Config) *Runner {
