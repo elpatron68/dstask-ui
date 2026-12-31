@@ -34,14 +34,14 @@ and macOS 26 refuses to start them.
 | `internal/server/autosync.go` | Background sync after changes, reports failures once |
 | `internal/server/now.go`, `connect.go`, `login.go` | Second screen for phones, QR code, login page |
 | `internal/server/pwa.go` | Manifest, icons and service worker of the second screen; files served without login |
-| `internal/server/sources.go` | Setup page and schedule of the sources |
+| `internal/server/sources.go`, `sourcelogin.go` | Setup page and schedule of the sources, login on the page of a service |
 | `internal/server/navigation.go` | Replaces only `#page` while music plays, so that the player survives |
 | `internal/server/filter.go` | Turns the filter form into dstask operators; dstask does the filtering |
 | `internal/server/taskedit.go` | Turns edit forms into `dstask modify` operators and field changes |
 | `internal/server/render.go` | Task, project and plain-text list rendering, pagination |
 | `internal/server/util.go` | Parsing dstask output, filters, sorting, due dates, Markdown |
 | `internal/dstask/` | Runs the `dstask` binary; Git remote/clone/upstream; startup checks |
-| `internal/source/` | Sync with issue trackers and CalDAV (`forge.go`, `gitlab.go`, `caldav.go`, `ical.go`): providers, rules (`sync.go`), tokens and state in `~/.dstask-ui` |
+| `internal/source/` | Sync with issue trackers and CalDAV (`forge.go`, `gitlab.go`, `google.go` with `oauth.go`, `caldav.go`, `ical.go`): providers, rules (`sync.go`), tokens and state in `~/.dstask-ui` |
 | `internal/config/` | `~/.dstask-ui/config.yaml`, `DSTWEB_*` overrides, path expansion |
 | `internal/auth/` | Basic Auth (bcrypt), signed session cookies, username in the request context |
 | `internal/music/` | Stations by task UUID in `.dstask/music-map.yaml` |

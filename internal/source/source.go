@@ -50,8 +50,11 @@ type Config struct {
 	ID     string `yaml:"id"`
 	Type   string `yaml:"type"`
 	Server string `yaml:"server,omitempty"`
-	User   string `yaml:"user,omitempty"` // only for types with NeedsUser
-	Token  string `yaml:"token"`          // access token or password
+	User   string `yaml:"user,omitempty"` // only for types with NeedsUser, or the ID of the account
+	Token  string `yaml:"token"`          // access token, password or permanent token of a login
+	// Client is registered by the user, for types with a login page
+	ClientID     string `yaml:"clientId,omitempty"`
+	ClientSecret string `yaml:"clientSecret,omitempty"`
 	// Certificate is the certificate of the server (PEM), if the user accepted
 	// one that the computer does not trust
 	Certificate string `yaml:"certificate,omitempty"`
@@ -73,8 +76,13 @@ type Type struct {
 	// Servers are well-known servers, the first one is the default
 	Servers   []string
 	TokenPath string // page of a server for creating access tokens, if it is known
+	Steps     []Step // to register a client, for types with a login page
+	login     func() *oauth
 	open      func(Config) (Provider, error)
 }
+
+// Step is an instruction with a link.
+type Step struct{ Text, Link, URL string }
 
 // Types lists the available kinds of sources.
 var Types = []Type{
@@ -92,6 +100,11 @@ var Types = []Type{
 		TokenPath: "/user/settings/applications", open: newGitea},
 	{ID: "caldav", Name: "CalDAV: OpenTodo, Nextcloud Tasks and others", ServerHint: "Such as https://cloud.example.com.", NeedsServer: true, NeedsUser: true,
 		TokenHint: "Create an app password for dstask-web. OpenTodo: Settings, Integrations, Calendars, CalDAV apps; the user name is your email address, and the owner has to switch CalDAV on there first. Nextcloud: Settings, Security.", open: newCalDAV},
+	{ID: "google", Name: "Google Tasks", login: googleLogin, open: newGoogle, Steps: []Step{
+		{"Create your own client with the Google account that contains your tasks. Select \"Desktop app\" and download the JSON file; this is only possible once.", "Google Cloud: personal mode", "https://console.cloud.google.com/auth/overview/personal"},
+		{"Enable the Google Tasks API for the same project.", "Google Tasks API", "https://console.cloud.google.com/apis/library/tasks.googleapis.com"},
+		{"Select the JSON file below. You then log in to Google in this browser.", "", ""},
+	}},
 }
 
 // TypeOf returns the type of a source, or nil.
@@ -149,6 +162,9 @@ func (c Config) Key() string {
 		if u, err := url.Parse(c.Server); err == nil {
 			return c.Type + " " + u.Scheme + "://" + u.Host
 		}
+	}
+	if c.Type == "google" {
+		return c.Type + " " + c.User
 	}
 	return c.Type + " " + c.Server
 }

@@ -34,6 +34,7 @@ type sourceSync struct {
 	timers   map[string]*time.Timer  // by user
 	statuses map[string]sourceStatus // by user and source ID
 	failures map[string]string       // by user, not shown yet
+	logins   map[string]func()       // by user, cancels a login that is not finished
 }
 
 // sourceStatus is the result of the latest sync of a source.
@@ -46,7 +47,7 @@ type sourceStatus struct {
 // UseDataDir enables sources and stores them in a directory.
 func (s *Server) UseDataDir(dir string) {
 	s.sources = &sourceSync{store: source.NewStore(dir), delay: source.ReportDelay, running: map[string]*sync.Mutex{},
-		timers: map[string]*time.Timer{}, statuses: map[string]sourceStatus{}, failures: map[string]string{}}
+		timers: map[string]*time.Timer{}, statuses: map[string]sourceStatus{}, failures: map[string]string{}, logins: map[string]func(){}}
 }
 
 // RunSources syncs the sources of all users regularly. It does not return.
@@ -293,11 +294,14 @@ func (s *Server) addSource(w http.ResponseWriter, r *http.Request, username stri
 		fail(err)
 		return
 	}
+	if t.HasLogin() {
+		server = ""
+	}
 	if server == "" && t.NeedsServer {
 		fail(errors.New("please enter the server address"))
 		return
 	}
-	if t.ID == "github" && server == "https://api.github.com" || !t.NeedsServer && server == t.Servers[0] {
+	if t.ID == "github" && server == "https://api.github.com" || len(t.Servers) > 0 && !t.NeedsServer && server == t.Servers[0] {
 		server = ""
 	}
 	random := make([]byte, 6)
@@ -316,6 +320,16 @@ func (s *Server) addSource(w http.ResponseWriter, r *http.Request, username stri
 			return
 		}
 	}
+	if t.HasLogin() {
+		c.Token = ""
+		if err = c.ParseClient(r.PostFormValue("client")); err == nil {
+			err = s.startLogin(w, r, username, c)
+		}
+		if err != nil {
+			fail(err)
+		}
+		return
+	}
 	if r.PostFormValue("accept") != "" {
 		err = acceptCertificate(r.Context(), &c)
 	} else if err = checkSource(r.Context(), c); isUntrusted(err) {
@@ -325,7 +339,15 @@ func (s *Server) addSource(w http.ResponseWriter, r *http.Request, username stri
 		fail(err)
 		return
 	}
-	err = s.sources.store.Change(username, func(configs []source.Config) ([]source.Config, error) {
+	if err := s.saveNewSource(username, c); err != nil {
+		fail(err)
+		return
+	}
+	http.Redirect(w, r, "/sources/"+c.ID+"/preview", http.StatusSeeOther)
+}
+
+func (s *Server) saveNewSource(username string, c source.Config) error {
+	return s.sources.store.Change(username, func(configs []source.Config) ([]source.Config, error) {
 		for _, other := range configs {
 			if other.Key() == c.Key() {
 				return nil, fmt.Errorf("%s is already set up", c.Name())
@@ -333,11 +355,6 @@ func (s *Server) addSource(w http.ResponseWriter, r *http.Request, username stri
 		}
 		return append(configs, c), nil
 	})
-	if err != nil {
-		fail(err)
-		return
-	}
-	http.Redirect(w, r, "/sources/"+c.ID+"/preview", http.StatusSeeOther)
 }
 
 // checkSource reports whether the source answers with this token.
@@ -402,7 +419,15 @@ func (s *Server) sourceAction(w http.ResponseWriter, r *http.Request, username, 
 				text = "Completed tasks are closed in the source."
 			}
 			change(text, func(c *source.Config) bool { c.Close = on; return true })
+		case "login":
+			if err = s.startLogin(w, r, username, c); err == nil {
+				return
+			}
 		case "token":
+			if c.ClientID != "" {
+				http.NotFound(w, r)
+				return
+			}
 			c.Token = strings.TrimSpace(r.PostFormValue("token"))
 			if err = checkSource(r.Context(), c); err == nil {
 				change("The new token or password works.", func(old *source.Config) bool { old.Token = c.Token; return true })
@@ -534,24 +559,27 @@ const sourcesTemplate = `<h2>Sources</h2>
 <form method="post" action="/sources/{{.ID}}/close" style="margin-top:8px"><label><input type="checkbox" name="close" value="1" {{if .Close}}checked{{end}}> When I complete a task, complete it in the source, too</label> <button type="submit">Save</button></form>
 {{with .CertificateInfo}}<details style="margin-top:8px"><summary>Accepted certificate</summary><p style="overflow-wrap:anywhere">{{.}}</p>
 <form method="post" action="/sources/{{$row.ID}}/certificate" onsubmit="return confirm('Accept the current certificate of this server? Only do this if you know that it was renewed.')"><button type="submit">Accept the current certificate</button></form></details>{{end}}
-<details style="margin-top:8px"><summary>Replace access token or password</summary>
+{{if .Kind.HasLogin}}<form method="post" action="/sources/{{.ID}}/login" target="_self" style="margin-top:8px"><button type="submit">Log in again</button> <small>Only necessary if the login has expired or was revoked.</small></form>
+{{else}}<details style="margin-top:8px"><summary>Replace access token or password</summary>
 <form method="post" action="/sources/{{.ID}}/token"><input type="password" name="token" required autocomplete="off" aria-label="New access token or password"> <button type="submit">Save</button></form>
-<p>{{with .TokenURL}}<a href="{{.}}" target="_blank" rel="noopener noreferrer">Create a token</a>{{end}}</p></details>
+<p>{{with .TokenURL}}<a href="{{.}}" target="_blank" rel="noopener noreferrer">Create a token</a>{{end}}</p></details>{{end}}
 </section>{{end}}
 <h3>Add source</h3>
 <form method="post" action="/sources" id="add-source">
 <div><label>Type:<br><select name="type">{{range .Types}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label></div>
-<div><label>Server:<br><input name="server" size="40" autocomplete="off" placeholder="https://"></label></div>
+<div data-types="{{range .Types}}{{if not .HasLogin}}{{.ID}} {{end}}{{end}}"><label>Server:<br><input name="server" size="40" autocomplete="off" placeholder="https://"></label></div>
 <div data-types="{{range .Types}}{{if .NeedsUser}}{{.ID}} {{end}}{{end}}"><label>User name:<br><input name="user" size="40" autocomplete="off"></label></div>
-<div><label>Access token or app password:<br><input type="password" name="token" size="40" required autocomplete="off"></label></div>
+<div data-types="{{range .Types}}{{if not .HasLogin}}{{.ID}} {{end}}{{end}}"><label>Access token or app password:<br><input type="password" name="token" size="40" required autocomplete="off"></label></div>
 <div data-types="{{range .Types}}{{if .HasRepos}}{{.ID}} {{end}}{{end}}"><label>Also import all issues of these repositories, not only yours (optional):<br><input name="repos" size="40" autocomplete="off" placeholder="owner/name, owner/name"></label></div>
 {{range .Types}}{{$type := .}}<div class="source-help" data-type="{{.ID}}" data-path="{{.TokenPath}}" style="margin:8px 0;padding:8px 12px;border-left:3px solid var(--accent);background:var(--subtle)">
-<strong>{{.Name}}</strong><br>Server: {{.ServerHint}}<br>
+<strong>{{.Name}}</strong><br>{{with .Steps}}<ol style="margin:4px 0;padding-left:20px">{{range .}}<li>{{.Text}}{{if .URL}} <a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Link}}</a>{{end}}</li>{{end}}</ol>{{else}}Server: {{.ServerHint}}<br>{{end}}
 {{if .TokenPath}}Create a token: {{range $i, $server := .Servers}}{{if $i}} · {{end}}<a href="{{$server}}{{$type.TokenPath}}" target="_blank" rel="noopener noreferrer">{{$server}}</a>{{end}}<span class="own" hidden> · <a target="_blank" rel="noopener noreferrer"></a></span><br>{{end}}
 {{.TokenHint}}</div>{{end}}
-<p><small>The token or password is stored on this computer only, in <code>~/.dstask-ui/sources.yaml</code>.</small></p>
+<div data-types="{{range .Types}}{{if .HasLogin}}{{.ID}} {{end}}{{end}}" data-login><label>JSON file of your client: <input type="file" id="client-file" accept=".json,application/json"></label><br>
+<label>or its content:<br><textarea name="client" rows="3" cols="60" required autocomplete="off" spellcheck="false"></textarea></label></div>
+<p><small>Tokens and passwords are stored on this computer only, in <code>~/.dstask-ui/sources.yaml</code>.</small></p>
 <div><label><input type="checkbox" name="close" value="1" checked> When I complete a task, complete it in the source, too (closes issues)</label></div>
-<div><label><input type="checkbox" name="accept" value="1"> Accept a self-signed certificate (only for your own servers)</label></div>
+<div data-types="{{range .Types}}{{if not .HasLogin}}{{.ID}} {{end}}{{end}}"><label><input type="checkbox" name="accept" value="1"> Accept a self-signed certificate (only for your own servers)</label></div>
 <div style="margin-top:8px"><button type="submit">Connect and show preview</button></div>
 </form>
 <script>
@@ -565,7 +593,11 @@ const sourcesTemplate = `<h2>Sources</h2>
     try { url = new URL(server); } catch (e) {}
     form.querySelectorAll('[data-types]').forEach(field=>{
       field.hidden = !field.dataset.types.split(' ').includes(form.type.value);
+      // A required field that is not visible would block the form
+      field.querySelectorAll('input,textarea').forEach(input=>{ input.disabled = field.hidden; });
     });
+    // A login leaves this site, which the script in navigation.go cannot follow
+    if (form.querySelector('[data-login]').hidden) form.removeAttribute('target'); else form.target = '_self';
     document.querySelectorAll('.source-help').forEach(help=>{
       help.hidden = help.dataset.type !== form.type.value;
       const own = help.querySelector('.own');
@@ -576,6 +608,9 @@ const sourcesTemplate = `<h2>Sources</h2>
       if (base) { link.href = base + help.dataset.path; link.textContent = base; }
     });
   };
+  document.getElementById('client-file').addEventListener('change', async e=>{
+    if (e.target.files.length) form.client.value = await e.target.files[0].text();
+  });
   form.addEventListener('input', update);
   update();
 })();
@@ -590,7 +625,7 @@ const sourcePreviewTemplate = `<h2>Preview: {{.Source.Name}}</h2>
 {{else if .Source.Confirmed}}<p><strong>There is nothing new to import at the moment.</strong></p>
 {{else}}<p><strong>There is nothing to import at the moment.</strong> {{if .Kind.HasRepos}}No open issue is assigned to you, or the token does not cover its repository. {{else}}There are no open tasks. {{end}}Activate the source anyway to import them as soon as there are any.</p>{{end}}
 {{range .Groups}}<h3>{{.Label}}</h3><ul>{{range .Titles}}<li>{{.}}</li>{{end}}{{if .More}}<li>and {{.More}} more</li>{{end}}</ul>{{end}}
-{{if .Source.Close}}<p>When you complete one of these tasks, {{if .Kind.HasRepos}}its issue is closed about 30 seconds later. Others may see that.{{else}}it is completed in the source about 30 seconds later. This does not apply to repeating tasks and read-only lists: they are only imported.{{end}}</p>{{end}}
+{{if .Source.Close}}<p>When you complete one of these tasks, {{if .Kind.HasRepos}}its issue is closed about 30 seconds later. Others may see that.{{else}}it is completed in the source about 30 seconds later.{{if not .Kind.HasLogin}} This does not apply to repeating tasks and read-only lists: they are only imported.{{end}}{{end}}</p>{{end}}
 <div style="display:flex;gap:8px"><form method="post" action="/sources/{{.Source.ID}}/confirm"><input type="hidden" name="repos" value="{{.Repos}}"><button type="submit">{{if .Source.Confirmed}}Save and sync{{else if .Groups}}Import and activate{{else}}Activate{{end}}</button></form>
 {{if .Source.Confirmed}}<form method="get" action="/sources"><button type="submit">Cancel</button></form>
 {{else}}<form method="post" action="/sources/{{.Source.ID}}/remove"><button type="submit">Cancel</button></form>{{end}}</div>{{end}}`
