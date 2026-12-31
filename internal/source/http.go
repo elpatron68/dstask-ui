@@ -47,7 +47,7 @@ func (e *statusError) Error() string {
 	text := ""
 	switch e.code {
 	case http.StatusUnauthorized:
-		text = "the token is not valid (anymore)"
+		text = "the user name, token or password is not valid (anymore)"
 	case http.StatusForbidden:
 		text = "access denied, the token may lack a permission or the request limit is reached"
 	case http.StatusNotFound:

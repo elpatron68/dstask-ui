@@ -138,12 +138,14 @@ With HTTPS, a phone can install the second screen as an app and keeps the displa
 
 The computer must be on. If it cannot be reached, the installed app says so and reconnects by itself.
 
-### Sources: issues as tasks
-"More" → "Sources" imports open issues from **GitHub** and from **Gitea, Forgejo or Codeberg**. By default these are the issues assigned to you; you can also select repositories to import all of their issues. The app checks them every 15 minutes and after you complete a task.
+### Sources: issues and tasks of other apps
+"More" → "Sources" imports open issues from **GitHub** and from **Gitea, Forgejo or Codeberg**, and tasks from **CalDAV** servers such as **OpenTodo** or **Nextcloud Tasks**. By default, only issues assigned to you are imported; you can also select repositories to import all of their issues. The app checks them every 15 minutes and after you complete a task.
 
 1. Create an access token. The page "Sources" links to the right place:
    - GitHub: the link opens a form with the permission already filled in. A fine-grained token needs "Issues: Read and write" for your repositories; it only covers repositories of one owner. A classic token needs the scope `repo`, or `public_repo` for public repositories only.
    - Gitea, Forgejo, Codeberg: "Settings" → "Applications", with read access to repositories and write access to issues.
+   - OpenTodo: the owner switches on CalDAV under "Settings" → "Integrations" → "Calendars" → "CalDAV apps". Create an app password there; the user name is your email address. You can restrict the password to some of your lists.
+   - Nextcloud: "Settings" → "Security" → "Create new app password".
 2. Enter it under "Sources". You see a preview first; nothing is changed before you confirm it, and the source is not active until then.
 
 What is synced:
@@ -152,7 +154,9 @@ What is synced:
 - **If you complete a task, its issue is closed about 30 seconds later, visible to everybody who can see the issue.** Until then you can undo it. You can switch this off for each source.
 - If you remove a task, the issue stays as it is and is not imported again.
 
-Pull requests and comments are not synced, and new tasks do not become issues. If you use several computers with a common task repository, each needs its own setup under "Sources", but issues are not imported twice. The token is stored unencrypted in `~/.dstask-ui/sources.yaml`, readable only by you, and never in the task repository. Servers must use HTTPS, except on this computer.
+Tasks from CalDAV work the same way, with the name of their list as project and the tag `caldav`. All task lists of the account are imported. Repeating tasks and tasks of read-only lists follow the source, but completing them here changes nothing there. Priorities, tags, reminders and subtask relations are not imported, and they are kept in the source.
+
+Pull requests and comments are not synced, and new tasks are not created in the source. If you use several computers with a common task repository, each needs its own setup under "Sources", but issues are not imported twice. The token is stored unencrypted in `~/.dstask-ui/sources.yaml`, readable only by you, and never in the task repository. Servers must use HTTPS, except on this computer.
 
 ### Endpoints for setup/sync
 - `POST /sync/clone-remote` – clone a remote repository into `~/.dstask` (new or empty directory).

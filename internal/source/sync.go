@@ -154,7 +154,7 @@ func (s *Syncer) report(ctx context.Context, provider Provider, ids []string, it
 			if err != nil {
 				return err
 			}
-			if task == nil {
+			if task == nil || items[id].ReadOnly {
 				continue
 			}
 			agreed := items[id].Done // of a task imported by another computer
@@ -180,7 +180,7 @@ func (s *Syncer) report(ctx context.Context, provider Provider, ids []string, it
 		it := items[c.id]
 		if !preview {
 			if err := provider.SetDone(ctx, it, c.done); err != nil {
-				errs = append(errs, fmt.Errorf("%s: %w", it.Ref, err))
+				errs = append(errs, fmt.Errorf("%s: %w", it.label(it.Title), err))
 				continue
 			}
 		}
@@ -224,7 +224,7 @@ func (s *Syncer) apply(files *dstask.TaskFiles, id string, it Item, entries map[
 		if err := files.Create(t); err != nil {
 			return err
 		}
-		entries[id] = Entry{Ref: it.Ref, URL: it.URL, Title: it.Title, Due: it.Due}
+		entries[id] = Entry{Ref: it.Ref, URL: it.URL, Title: it.Title, Due: it.Due, ReadOnly: it.ReadOnly}
 		return nil
 	}
 	if !known { // imported by another computer
@@ -262,16 +262,20 @@ func (s *Syncer) apply(files *dstask.TaskFiles, id string, it Item, entries map[
 		}
 	}
 	if !preview {
-		entries[id] = Entry{Ref: it.Ref, URL: it.URL, Title: it.Title, Due: it.Due, Done: it.Done}
+		entries[id] = Entry{Ref: it.Ref, URL: it.URL, Title: it.Title, Due: it.Due, Done: it.Done, ReadOnly: it.ReadOnly}
 	}
 	return nil
 }
 
 func (it Item) label(title string) string {
-	if it.Ref == "" {
+	name := it.List
+	if name == "" {
+		name = it.Ref
+	}
+	if name == "" {
 		return title
 	}
-	return title + " (" + it.Ref + ")"
+	return title + " (" + name + ")"
 }
 
 // HasChanges reports whether tasks were completed or reopened since the latest
@@ -284,6 +288,9 @@ func (s *Syncer) HasChanges() (bool, error) {
 	changed := false
 	err = s.Runner.ReadTaskFiles(s.Username, func(files *dstask.TaskFiles) error {
 		for id, e := range entries {
+			if e.ReadOnly {
+				continue
+			}
 			task, err := files.Task(s.Config.TaskUUID(id))
 			if err != nil {
 				return err
