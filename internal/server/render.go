@@ -184,9 +184,11 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
 <h2>{{.Title}}</h2>
 {{if .Context}}<div class="context">Context <strong>{{.Context}}</strong> is active, other tasks are hidden. <a href="/context">Change</a>
   <form method="post" action="/context"><button type="submit" name="clear" value="1">Clear</button></form></div>{{end}}
-<form method="get" style="margin-bottom:8px">
+<form method="get" id="filterForm" style="margin-bottom:8px">
   <input type="hidden" name="html" value="1"/>
-  <input name="q" value="{{.Q}}" placeholder="+tag -tag +team:* project:foo text" title="+tag, -tag, +prefix* (tags starting with prefix), +* (any tag), -* (no tag), project:name, project:&quot;two words&quot;, -project:name, text" style="width:40%" />
+  {{with .SortKey}}<input type="hidden" name="sort" value="{{.}}"/>{{end}}
+  {{with .SortDir}}<input type="hidden" name="dir" value="{{.}}"/>{{end}}
+  <input name="q" value="{{.Q}}" autocomplete="off" aria-label="Filter" placeholder="+tag -tag +team:* project:foo text" title="+tag, -tag, +prefix* (tags starting with prefix), +* (any tag), -* (no tag), project:name, project:&quot;two words&quot;, -project:name, text" style="width:40%" />
   <span style="margin-left:8px;">Priority:
     {{range .Priorities}}<label style="margin-left:4px;"><input type="checkbox" name="priority" value="{{.Name}}" {{if .Selected}}checked{{end}}/>{{.Name}}</label>{{end}}
   </span>
@@ -198,6 +200,12 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
   </label>
   <input name="dueFilterDate" id="dueFilterDate" value="{{.DueFilterDate}}" placeholder="friday / 2025-12-31" aria-label="Due date" style="width:150px; margin-left:4px;" />
   <input name="dueFilterTo" id="dueFilterTo" value="{{.DueFilterTo}}" placeholder="to: 2025-12-31" aria-label="Due date until" style="width:150px; margin-left:4px;" />
+  {{if .Sources}}<label style="margin-left:8px;">Source:
+    <select name="source" style="margin-left:4px;">
+      <option value="">(all)</option>
+      {{range .Sources}}<option value="{{.Name}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
+  </label>{{end}}
   <button type="submit" style="margin-left:8px;">Filter</button>
   <a href="?html=1" style="margin-left:8px;">Reset</a>
 </form>
@@ -217,7 +225,56 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
   type.addEventListener('change', update);
   update();
 })();
+// Show the matches while typing. Only #results is replaced, so that the field keeps the focus
+(function(){
+  var form = document.getElementById('filterForm');
+  var timer, request;
+  function stop(){ clearTimeout(timer); if(request) request.abort(); }
+  function show(results){
+    var old = document.getElementById('results');
+    var checked = Array.from(old.querySelectorAll('input[name="ids"]:checked')).map(function(c){ return c.value; });
+    old.replaceWith(results);
+    results.querySelectorAll('input[name="ids"]').forEach(function(c){ c.checked = checked.indexOf(c.value) >= 0; });
+  }
+  function load(){
+    if(!form.isConnected) return;
+    var params = new URLSearchParams();
+    new FormData(form).forEach(function(v, k){ if(v.trim()) params.append(k, v); });
+    var url = location.pathname + '?' + params;
+    var own = request = new AbortController();
+    fetch(url, {headers: {'X-Live-Filter': '1'}, credentials: 'same-origin', cache: 'no-store', signal: own.signal})
+      .then(function(r){ return r.text().then(function(text){
+        var results = new DOMParser().parseFromString(text, 'text/html').getElementById('results');
+        if(!results) throw new Error(r.status);
+        function apply(){
+          if(own.signal.aborted || !form.isConnected) return;
+          history.replaceState(null, '', url);
+          show(document.adoptNode(results));
+        }
+        // An operator may just not be complete yet: wait before showing the error
+        if(r.ok) apply(); else timer = setTimeout(apply, 1000);
+      }); })
+      .catch(function(){
+        if(own.signal.aborted || !form.isConnected) return;
+        var box = document.createElement('div');
+        box.id = 'results';
+        box.setAttribute('role', 'alert');
+        box.textContent = 'The list could not be updated. Press Enter to try again.';
+        show(box);
+      });
+  }
+  form.addEventListener('input', function(){ stop(); timer = setTimeout(load, 250); });
+  form.addEventListener('submit', stop);
+})();
+function askNote(form, label){
+  var n = prompt(label);
+  if (n === null) { return false; }
+  form.note.value = n;
+  return true;
+}
 </script>
+{{template "results" .}}
+{{define "results"}}<div id="results">
 {{if .FilterError}}<div role="alert" style="background:var(--red);border:1px solid var(--redline);color:var(--redfg);padding:8px;margin-bottom:8px;">{{.FilterError}}</div>
 {{else if not .Rows}}<p>No matching tasks.</p>{{end}}
 <table border="1" cellpadding="4" cellspacing="0">
@@ -265,14 +322,6 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
   {{end}}
   </tbody>
 </table>
-<script>
-function askNote(form, label){
-  var n = prompt(label);
-  if (n === null) { return false; }
-  form.note.value = n;
-  return true;
-}
-</script>
 {{if not .Resolved}}<form id="batchForm" method="post" action="/tasks/batch" style="margin-top:8px;" onsubmit="var action = this.action.value; if ((action === 'remove' || action === 'done') && !confirm('Are you sure you want to ' + action + ' the selected tasks?')) { return false; }">
   <input type="hidden" name="csrf_token" value="{{.CSRFToken}}"/>
   <label>Batch action:
@@ -300,9 +349,8 @@ function askNote(form, label){
   {{end}}
 </div>
 {{end}}
+</div>{{end}}
 `)
-	uname, _ := auth.UsernameFromRequest(r)
-	show, entries, moreURL, canMore, ret := s.footerData(r, uname)
 	q := r.URL.Query()
 	// Pagination
 	page := 1
@@ -402,7 +450,7 @@ function askNote(form, label){
 		Name, Label string
 		Selected    bool
 	}
-	var dueFilters, priorityOptions []option
+	var dueFilters, priorityOptions, sources []option
 	for _, o := range [][2]string{
 		{"overdue", "overdue (incl. today)"}, {"this-week", "this week"}, {"next-week", "next week"},
 		{"this-month", "this month"}, {"next-month", "next month"}, {"none", "no due date"}, {"any", "any due date"},
@@ -413,12 +461,16 @@ function askNote(form, label){
 	for _, p := range priorities {
 		priorityOptions = append(priorityOptions, option{p, p, slices.Contains(q["priority"], p)})
 	}
+	if names := s.sourceNames(username); len(names) > 0 {
+		for _, o := range append(names, [2]string{ownTasks, "not imported"}) {
+			sources = append(sources, option{o[0], o[1], q.Get("source") == o[0]})
+		}
+	}
 	csrfToken := s.ensureCSRFToken(w, r)
-	_ = t.Execute(w, map[string]any{"Title": title, "Rows": rowsAny, "Q": q.Get("q"), "Active": activeFromPath(r.URL.Path),
-		"Flash":      s.getFlash(r),
-		"ShowCmdLog": show, "CmdEntries": entries, "MoreURL": moreURL, "CanShowMore": canMore, "ReturnURL": ret,
+	data := map[string]any{"Title": title, "Rows": rowsAny, "Q": q.Get("q"), "Active": activeFromPath(r.URL.Path),
+		"Sources": sources, "SortKey": sortKey, "SortDir": sortDir,
 		"DueFilters": dueFilters, "DueFilterDate": q.Get("dueFilterDate"), "DueFilterTo": q.Get("dueFilterTo"),
-		"Priorities": priorityOptions, "FilterError": filterError, "Resolved": r.URL.Path == "/resolved", "Context": s.activeContext(r, username),
+		"Priorities": priorityOptions, "FilterError": filterError, "Resolved": r.URL.Path == "/resolved",
 		"FilterURL":  func(operator string) string { return filterURL(r, operator) },
 		"CSRFToken":  csrfToken,
 		"Pagination": pagination,
@@ -426,7 +478,17 @@ function askNote(form, label){
 			"ID": mk("id"), "Status": mk("status"), "Summary": mk("summary"), "Project": mk("project"), "Priority": mk("priority"), "Due": mk("due"), "Tags": mk("tags"),
 			"Created": mk("created"), "Resolved": mk("resolved"), "Age": mk("age"),
 		},
-	})
+	}
+	if isLiveFilter(r) {
+		// Not from the cache when the user returns to this URL: it is only a part of the page.
+		// Messages that are shown once stay for the next page.
+		w.Header().Set("Cache-Control", "no-store")
+		_ = t.ExecuteTemplate(w, "results", data)
+		return
+	}
+	data["ShowCmdLog"], data["CmdEntries"], data["MoreURL"], data["CanShowMore"], data["ReturnURL"] = s.footerData(r, username)
+	data["Flash"], data["Context"] = s.getFlash(r), s.activeContext(r, username)
+	_ = t.Execute(w, data)
 }
 
 // renderProjectsTable rendert eine Tabelle für Projekte

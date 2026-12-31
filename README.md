@@ -68,7 +68,7 @@ Then open <http://localhost:8080/> and log in. Without `DSTWEB_PASS`, the passwo
 - **Task lists**: next, open, active, paused, resolved and unorganised tasks, with sortable columns, priorities, tags and highlighted overdue tasks
 - **Actions**: start, stop, complete (also with a closing note), add notes and remove, for one or several tasks at once
 - **Create and edit**: summary, project, tags, priority, due date and notes (Markdown)
-- **Filters**: by tag (`+tag`, `-tag`, `+team:*`, `-*` for untagged), project, one or more priorities, due date (overdue, this/next week or month, range, no due date) and text. dstask evaluates them, so they behave as on the command line and are combined with the active context. Click a tag or project in a list to filter by it
+- **Filters**: by tag (`+tag`, `-tag`, `+team:*`, `-*` for untagged), project, one or more priorities, due date (overdue, this/next week or month, range, no due date) and text. dstask evaluates them, so they behave as on the command line and are combined with the active context. The list shows the matches while you type. With [sources](#sources-issues-and-tasks-of-other-apps), you can also filter by source. Click a tag or project in a list to filter by it
 - **Context**: show, set and clear it; an active context is shown above the lists
 - **Templates**: create, edit and delete templates, and create tasks from them
 - **Undo**: roll back the last action with the button in the navigation, or several changes at once on the history page
@@ -88,7 +88,7 @@ A task can have a radio station that plays while the task is active.
 2. Under "Previous stations", select a station that you have used before. Or enter a name and click "Search". The search uses the public directory [Radio Browser](https://www.radio-browser.info/). Select a result, or enter the address of a stream yourself.
 3. Start the task: the player appears at the bottom right. Volume and mute are remembered for each task.
 
-"Remove station from task" removes it when you save. The station stays in the list of previous stations until you click "Remove from this list".
+"Remove station from task" removes it when you save. The station stays in the list of previous stations until you click the ✕ next to its name.
 
 The browser gets the stream through the app (`/music/proxy`), because many stations do not allow a direct connection. If that does not work, it tries a direct connection. The play button offers the station of the active task.
 
@@ -247,7 +247,7 @@ go build -o bin/dstask-web ./cmd/dstask-web
 - `/healthz` (answers `ok`, without login)
 - `/next`, `/open`, `/active`, `/paused`, `/unorganised`, `/resolved` (plaintext)
   - HTML view: `?html=1` (e.g. `/open?html=1`)
-  - Filters: `q` (tags, projects, text), `priority` (repeatable), `dueFilterType` with `dueFilterDate` and `dueFilterTo`
+  - Filters: `q` (tags, projects, text), `priority` (repeatable), `dueFilterType` with `dueFilterDate` and `dueFilterTo`, `source` (ID of a source, or `none` for tasks that were not imported)
     - without date: `overdue`, `this-week`, `next-week`, `this-month`, `next-month`, `none`, `any`
     - with date (inclusive): `on`, `before`, `after`, `between`
     - example: `/open?html=1&priority=P0&priority=P1&dueFilterType=this-week`

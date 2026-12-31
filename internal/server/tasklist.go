@@ -28,7 +28,9 @@ func (s *Server) taskListHandler(title, logContext, command, status string) http
 			}
 			args = append(args, operators...)
 		}
-		s.cmdStore.Append(username, logContext, args)
+		if !isLiveFilter(r) { // otherwise typing would fill the log
+			s.cmdStore.Append(username, logContext, args)
+		}
 		res := s.runner.Run(username, 5_000_000_000, args...)
 		if err := resultError(res); err != nil {
 			if len(args) > 1 {
@@ -38,6 +40,7 @@ func (s *Server) taskListHandler(title, logContext, command, status string) http
 					msg = "The filter contradicts the active context: " + msg
 				}
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.Header().Set("Cache-Control", "no-store")
 				w.WriteHeader(http.StatusBadRequest)
 				s.renderExportTable(w, r, title, nil, msg)
 				return
@@ -64,9 +67,14 @@ func (s *Server) taskListHandler(title, logContext, command, status string) http
 			rows = slices.DeleteFunc(rows, func(row map[string]string) bool { return row["project"] != "" })
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		rows = s.filterSource(username, r.URL.Query().Get("source"), rows)
 		s.renderExportTable(w, r, title, filterWords(rows, words), "")
 	}
 }
+
+// isLiveFilter reports whether the filter form asks for the results while the
+// user is typing. It then gets only the element #results.
+func isLiveFilter(r *http.Request) bool { return r.Header.Get("X-Live-Filter") != "" }
 
 // decodeTaskArray decodes a JSON array of tasks. Unlike the other decoders it
 // accepts an empty array, so "no tasks" differs from "not JSON".

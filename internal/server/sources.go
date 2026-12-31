@@ -230,6 +230,57 @@ func (s *Server) sourceLink(username, uuid string) (name, link string) {
 	return "", ""
 }
 
+// ownTasks is the source filter for tasks that no source has imported.
+const ownTasks = "none"
+
+// sourceNames returns the sources for the filter of the task lists. Equal
+// names, such as those of two Google accounts, are numbered.
+func (s *Server) sourceNames(username string) (options [][2]string) {
+	if s.sources == nil {
+		return nil
+	}
+	configs, _ := s.sources.store.Sources(username)
+	count := map[string]int{}
+	for _, c := range configs {
+		if !c.Confirmed {
+			continue
+		}
+		name := c.Name()
+		if count[name]++; count[name] > 1 {
+			name = fmt.Sprintf("%s (%d)", name, count[name])
+		}
+		options = append(options, [2]string{c.ID, name})
+	}
+	return options
+}
+
+// filterSource keeps the tasks of a source, or those of none (ownTasks). A
+// source that does not exist (anymore) does not filter.
+func (s *Server) filterSource(username, id string, rows []map[string]string) []map[string]string {
+	if s.sources == nil || id == "" {
+		return rows
+	}
+	configs, _ := s.sources.store.Sources(username)
+	found, uuids := id == ownTasks, map[string]bool{}
+	for _, c := range configs {
+		if id != ownTasks && c.ID != id {
+			continue
+		}
+		found = true
+		entries, err := s.sources.store.Entries(username, c)
+		if err != nil {
+			applog.Warnf("reading the tasks from %s failed for %s: %v", c.Name(), username, err)
+		}
+		for item := range entries {
+			uuids[c.TaskUUID(item)] = true
+		}
+	}
+	if !found {
+		return rows
+	}
+	return slices.DeleteFunc(rows, func(row map[string]string) bool { return uuids[row["uuid"]] == (id == ownTasks) })
+}
+
 func describeResult(r source.Result, preview bool) string {
 	var parts []string
 	add := func(titles []string, done, planned string) {

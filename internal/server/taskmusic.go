@@ -22,12 +22,10 @@ const defaultMusicVolume = 0.8
 // musicFieldsTemplate holds the music fields of the new and edit task forms.
 const musicFieldsTemplate = `<details class="music"{{if .MusicURL}} open{{end}}>
     <summary>Music (radio station)</summary>
-    {{if .Stations}}<div id="music_known"><label>Previous stations:
-      <select id="music_select">
-        <option value="">Select…</option>
-        {{range .Stations}}<option value="{{.URL}}" data-name="{{.Name}}">{{if .Name}}{{.Name}}{{else}}{{.URL}}{{end}}</option>
-        {{end}}</select></label>
-      <button type="button" id="music_forget" title="Tasks with this station keep it" hidden>Remove from this list</button></div>{{end}}
+    {{if .Stations}}<div id="music_known">Previous stations:
+      <ul class="stations">
+        {{range .Stations}}{{$label := or .Name .URL}}<li><button type="button" class="station" data-url="{{.URL}}" data-name="{{.Name}}" title="{{.URL}}">{{$label}}</button><button type="button" class="forget" aria-label="Remove {{$label}} from this list" title="Remove from this list">✕</button></li>
+        {{end}}</ul></div>{{end}}
     <div><label>Name: <input name="music_name" value="{{.MusicName}}" placeholder="Station name"></label>
       <button type="button" id="music_search">Search</button></div>
     <div><label>Stream URL: <input name="music_url" value="{{.MusicURL}}" style="width:60%" placeholder="https://…"></label></div>
@@ -40,8 +38,7 @@ const musicFieldsTemplate = `<details class="music"{{if .MusicURL}} open{{end}}>
     var name = document.querySelector('input[name="music_name"]');
     var url  = document.querySelector('input[name="music_url"]');
     var ul   = document.getElementById('music_results');
-    var known = document.getElementById('music_select');
-    var forget = document.getElementById('music_forget');
+    var known = document.getElementById('music_known');
     var remove = document.getElementById('music_remove');
     var note = document.getElementById('music_note');
     var saved = url.value !== '';
@@ -50,28 +47,26 @@ const musicFieldsTemplate = `<details class="music"{{if .MusicURL}} open{{end}}>
       remove.hidden = empty;
       note.hidden = !(saved && empty);
       if(known){
-        // Shows the current station, if it is in the list
-        known.value = url.value.trim();
-        if(known.selectedIndex < 0) known.value = '';
-        forget.hidden = !known.value;
+        known.querySelectorAll('.station').forEach(function(b){
+          b.setAttribute('aria-pressed', b.dataset.url === url.value.trim());
+        });
       }
     }
     function set(n, u){ name.value = n; url.value = u; ul.textContent = ''; update(); }
     remove.addEventListener('click', function(){ set('', ''); });
     url.addEventListener('input', update);
     if(known){
-      known.addEventListener('change', function(){
-        var o = known.options[known.selectedIndex];
-        if(o.value) set(o.dataset.name, o.value); else update();
-      });
-      forget.addEventListener('click', function(){
-        var o = known.options[known.selectedIndex];
-        fetch('/music/stations/forget', {method: 'POST', credentials: 'same-origin', body: new URLSearchParams({url: o.value})})
+      known.addEventListener('click', function(e){
+        var li = e.target.closest('li'), b = e.target.closest('button');
+        if(!b) return;
+        var o = li.querySelector('.station');
+        if(b === o){ set(o.dataset.name, o.dataset.url); return; }
+        if(!confirm('Remove "' + o.textContent + '" from this list? Tasks with this station keep it.')) return;
+        fetch('/music/stations/forget', {method: 'POST', credentials: 'same-origin', body: new URLSearchParams({url: o.dataset.url})})
           .then(function(r){
             if(!r.ok) throw new Error(r.status);
-            o.remove();
-            if(known.options.length < 2) document.getElementById('music_known').hidden = true;
-            update();
+            li.remove();
+            if(!known.querySelector('li')) known.hidden = true;
           })
           .catch(function(){ alert('The station could not be removed from the list.'); });
       });
