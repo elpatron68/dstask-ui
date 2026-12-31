@@ -10,6 +10,7 @@ require (
 require (
 	github.com/gomarkdown/markdown v0.0.0-20250810172220-2e2c11897d1a
 	github.com/microcosm-cc/bluemonday v1.0.27
+	rsc.io/qr v0.2.0
 )
 
 require (

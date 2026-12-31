@@ -6,20 +6,27 @@ import (
     "net/http"
 
     "golang.org/x/crypto/bcrypt"
+    "golang.org/x/crypto/scrypt"
 )
 
 type UserStore interface {
     HasUser(username string) bool
     CheckPassword(username, plain string) bool
+    // Fingerprint changes with the password, but not when the app restarts
+    Fingerprint(username string) string
 }
 
 type InMemoryUserStore struct {
+    // Salt for the fingerprints of plain passwords. Set it before adding users.
+    Salt []byte
+
     // username -> bcrypt hash
     hashes map[string][]byte
+    fingerprints map[string]string
 }
 
 func NewInMemoryUserStore() *InMemoryUserStore {
-    return &InMemoryUserStore{hashes: make(map[string][]byte)}
+    return &InMemoryUserStore{hashes: make(map[string][]byte), fingerprints: make(map[string]string)}
 }
 
 func (s *InMemoryUserStore) HasUser(username string) bool {
@@ -38,7 +45,14 @@ func (s *InMemoryUserStore) AddUserPlain(username, password string) error {
     if err != nil {
         return err
     }
+    // bcrypt uses a new salt each time, so its hash would end all sessions with
+    // each restart. This one must be slow, too, to protect weak passwords.
+    fingerprint, err := scrypt.Key([]byte(password), append([]byte(username+"\x00"), s.Salt...), 1<<15, 8, 1, 32)
+    if err != nil {
+        return err
+    }
     s.hashes[username] = hash
+    s.fingerprints[username] = string(fingerprint)
     return nil
 }
 
@@ -50,8 +64,11 @@ func (s *InMemoryUserStore) AddUserHash(username string, bcryptHash []byte) erro
         return errors.New("hash empty")
     }
     s.hashes[username] = bcryptHash
+    s.fingerprints[username] = string(bcryptHash)
     return nil
 }
+
+func (s *InMemoryUserStore) Fingerprint(username string) string { return s.fingerprints[username] }
 
 func (s *InMemoryUserStore) CheckPassword(username, plain string) bool {
     hash, ok := s.hashes[username]

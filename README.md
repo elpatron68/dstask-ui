@@ -116,6 +116,28 @@ Once signed in you can open **Tasks → New** to create a task and attach a radi
 - Radio stations are synced as well. If two computers changed stations, the app merges them; if both changed the same setting, such as the volume, the computer that syncs last wins. This only works for a sync started in the app: `dstask sync` on the command line cannot merge stations.
 - Common Git hints (e.g., missing upstream) are displayed with guidance.
 
+### Second screen
+Use a phone or tablet next to your computer: `/now` shows the active tasks with their notes and the next tasks, with large buttons to start, stop and complete them. It refreshes every five seconds.
+
+1. Start the app with your own password and a network address: `listen: ":8080"` or `-listen :8080`.
+2. Open "More" → "Connect phone" and scan the QR code. It contains the address and your user name, not the password.
+3. Log in once. The device stays logged in for 30 days, unless you change the password.
+
+The connection is not encrypted, so only do this in a network that you trust, or use HTTPS as described below. Music plays on the device where you start it; the second screen does not control it.
+
+#### HTTPS with Tailscale
+With HTTPS, a phone can install the second screen as an app and keeps the display on while it is open. [Tailscale](https://tailscale.com/) is a VPN between your own devices that also provides a valid certificate. The app stays invisible to the rest of your network.
+
+1. Install Tailscale on the computer and on the phone, and log in to the same account on both.
+2. Start dstask-web with your own password (`DSTWEB_PASS` or a user in `config.yaml`), but without a network address, so that it listens on `127.0.0.1:8080`. **The app cannot detect Tailscale, so it does not refuse the default password here.**
+3. Run `tailscale serve --bg 8080` on the computer. The first time, Tailscale may ask you to enable HTTPS certificates. It then prints the address, such as `https://my-pc.my-tailnet.ts.net`.
+4. Open this address on the computer, log in, and choose "More" → "Connect phone". The QR code now contains the HTTPS address.
+5. Scan it with the phone and log in. Then install the app: in Chrome on Android with "Install app" or "Add to home screen" in the menu, on an iPhone or iPad with "Share" → "Add to Home Screen".
+
+`tailscale serve status` shows the current setup, and `tailscale serve reset` removes everything that Tailscale serves on this computer. Do not use `tailscale funnel`: it makes the app available to the whole internet. Note that the certificate makes the name of your computer and tailnet public in the certificate transparency logs, but not the app.
+
+The computer must be on. If it cannot be reached, the installed app says so and reconnects by itself.
+
 ### Endpoints for setup/sync
 - `POST /sync/clone-remote` – clone a remote repository into `~/.dstask` (new or empty directory).
 - `POST /sync/set-remote` – set `remote origin` for an existing `.dstask` Git repository.
@@ -331,6 +353,10 @@ git branch --set-upstream-to=<remote>/<branch> master
 - `/templates` (GET list, POST create), `/templates/new` (form), `/templates/{id}/edit` (GET form, POST update), `POST /templates/{id}/delete`
 - `/history` (latest changes with undo buttons)
 - `POST /undo` (roll back the last action, or the latest `steps` changes; with `head`, only if that commit is still the latest)
+- `/now` (second screen: active and next tasks; POST start, stop, done)
+- `/connect` (QR code that opens the second screen on a phone)
+- `/manifest.webmanifest`, `/sw.js`, `/icon-*.png`, `/apple-touch-icon.png` (installable app, without login)
+- `/login`, `/logout` (session cookie for 30 days, as alternative to Basic Auth)
 - `/version`, `/sync` (GET info, POST run)
 
 ### Command log footer
