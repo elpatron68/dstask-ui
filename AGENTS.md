@@ -41,7 +41,7 @@ and macOS 26 refuses to start them.
 | `internal/server/render.go` | Task, project and plain-text list rendering, pagination |
 | `internal/server/util.go` | Parsing dstask output, filters, sorting, due dates, Markdown |
 | `internal/dstask/` | Runs the `dstask` binary; Git remote/clone/upstream; startup checks |
-| `internal/source/` | Sync with issue trackers and CalDAV (`forge.go`, `caldav.go`, `ical.go`): providers, rules (`sync.go`), tokens and state in `~/.dstask-ui` |
+| `internal/source/` | Sync with issue trackers and CalDAV (`forge.go`, `gitlab.go`, `caldav.go`, `ical.go`): providers, rules (`sync.go`), tokens and state in `~/.dstask-ui` |
 | `internal/config/` | `~/.dstask-ui/config.yaml`, `DSTWEB_*` overrides, path expansion |
 | `internal/auth/` | Basic Auth (bcrypt), signed session cookies, username in the request context |
 | `internal/music/` | Stations by task UUID in `.dstask/music-map.yaml` |

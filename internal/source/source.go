@@ -82,6 +82,10 @@ var Types = []Type{
 		TokenHint: "Under \"Repository access\", select your repositories; the permission for issues is already filled in. Note the expiration date.",
 		Servers:   []string{"https://github.com"},
 		TokenPath: "/settings/personal-access-tokens/new?name=dstask-web&description=Import+issues+as+tasks&issues=write", open: newGitHub},
+	{ID: "gitlab", Name: "GitLab", HasRepos: true, ServerHint: "Only for your own GitLab server, otherwise leave it empty.",
+		TokenHint: "The scope \"api\" is already filled in; it is needed for closing issues. Note the expiration date.",
+		Servers:   []string{"https://gitlab.com"},
+		TokenPath: "/-/user_settings/personal_access_tokens?name=dstask-web&description=Import+issues+as+tasks&scopes=api", open: newGitLab},
 	{ID: "gitea", Name: "Gitea, Forgejo or Codeberg", ServerHint: "Such as https://codeberg.org.", NeedsServer: true, HasRepos: true,
 		TokenHint: "Under \"Select permissions\", choose \"Read\" for repositories and \"Read and write\" for issues.",
 		Servers:   []string{"https://codeberg.org", "https://gitea.com"},
@@ -158,7 +162,10 @@ func (c Config) TaskUUID(itemID string) string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", h[0:4], h[4:6], h[6:8], h[8:10], h[10:16])
 }
 
-var repoName = regexp.MustCompile(`^[\w-][\w.-]*/[\w.-]+$`)
+var (
+	repoName      = regexp.MustCompile(`^[\w-][\w.-]*/[\w.-]+$`)
+	gitlabProject = regexp.MustCompile(`^[\w-][\w.-]*(/[\w-][\w.-]*)+$`) // with subgroups
+)
 
 const maxRepos = 50
 
@@ -169,12 +176,19 @@ func (c Config) ParseRepos(text string) ([]string, error) {
 	if t := TypeOf(c.Type); server == "" && t != nil && len(t.Servers) > 0 {
 		server = t.Servers[0]
 	}
+	pattern := repoName
+	if c.Type == "gitlab" {
+		pattern = gitlabProject
+	}
 	var repos []string
 	seen := map[string]bool{}
 	for _, repo := range strings.FieldsFunc(text, func(r rune) bool { return r == ',' || r == ';' || unicode.IsSpace(r) }) {
 		name := strings.TrimPrefix(repo, server+"/")
+		if c.Type == "gitlab" {
+			name, _, _ = strings.Cut(name, "/-/")
+		}
 		name = strings.TrimSuffix(strings.TrimSuffix(strings.TrimRight(name, "/"), "/issues"), ".git")
-		if !repoName.MatchString(name) || strings.HasSuffix(name, "/.") || strings.HasSuffix(name, "/..") {
+		if !pattern.MatchString(name) || strings.HasSuffix(name, "/.") || strings.HasSuffix(name, "/..") {
 			return nil, fmt.Errorf("%q is not a repository, please enter it as owner/name", shorten(repo, 100))
 		}
 		if key := strings.ToLower(name); !seen[key] {
