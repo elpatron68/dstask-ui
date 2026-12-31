@@ -28,6 +28,7 @@ and macOS 26 refuses to start them.
 | `cmd/dstask-web/` | Entry point: config, users, startup checks, HTTP server |
 | `internal/server/server.go` | Base layout, all routes (`routes()`), flash, CSRF token, auto sync |
 | `internal/server/csrf.go` | Cross-origin check for state-changing requests |
+| `internal/server/security.go` | Security headers, `localURL` for redirects, types that the music proxy passes on |
 | `internal/server/tasklist.go` | Shared handler for all task lists |
 | `internal/server/actions.go` | Arguments for task actions, history page, undo |
 | `internal/server/links.go` | Links from tasks, tags and projects to the edit page and filtered lists |
@@ -62,6 +63,8 @@ HTML, CSS and JS are Go string templates. There is no frontend build step; keep 
 - After every successful change of tasks, templates or stations call `s.autoSync(username)`. Record commands
   for the footer with `s.cmdStore.Append`.
 - After a POST: `s.setFlash(...)`, then redirect with `http.StatusSeeOther`.
+- Redirect to addresses from requests only through `localURL`. Answers of other servers must never reach the
+  browser as a page of this app, see `streamType`. Log addresses of repositories only with `dstask.RedactURL`.
 - Use `html/template` escaping. Return `template.HTML` only for sanitized content.
 - CSRF: `crossOriginProtection` (`csrf.go`) covers all routes, but only for unsafe
   methods. Never change state in a GET handler; check for POST/PUT/DELETE. Forms need no

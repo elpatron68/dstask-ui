@@ -84,6 +84,9 @@ func (r *Runner) GitRemoteURL(username string) (string, error) {
 
 // GitSetRemoteOrigin setzt remote "origin" auf url. Falls vorhanden, wird die URL aktualisiert.
 func (r *Runner) GitSetRemoteOrigin(username, url string) error {
+	if err := checkRemoteURL(url); err != nil {
+		return err
+	}
 	repo, err := r.RepoDirForUser(username)
 	if err != nil {
 		return err
@@ -125,16 +128,16 @@ func (r *Runner) GitSetRemoteOrigin(username, url string) error {
 
 	var cmd *exec.Cmd
 	if hasOrigin {
-		cmd = exec.Command("git", "-C", repo, "remote", "set-url", "origin", url)
+		cmd = exec.Command("git", "-C", repo, "remote", "set-url", "--", "origin", url)
 	} else {
-		cmd = exec.Command("git", "-C", repo, "remote", "add", "origin", url)
+		cmd = exec.Command("git", "-C", repo, "remote", "add", "--", "origin", url)
 	}
 	cmd.Env = env
 	if err := cmd.Run(); err != nil {
 		applog.Warnf("GitSetRemoteOrigin: remote set/add failed in %s: %v", repo, err)
 		return err
 	}
-	applog.Infof("GitSetRemoteOrigin: origin=%s configured in %s", url, repo)
+	applog.Infof("GitSetRemoteOrigin: origin=%s configured in %s", RedactURL(url), repo)
 	return nil
 }
 
@@ -143,6 +146,9 @@ func (r *Runner) GitSetRemoteOrigin(username, url string) error {
 // - Wenn es existiert und leer ist: in diesem Verzeichnis git clone <url> .
 // - Andernfalls Fehler.
 func (r *Runner) GitCloneRemote(username, url string) error {
+	if err := checkRemoteURL(url); err != nil {
+		return err
+	}
 	repo, err := r.RepoDirForUser(username)
 	if err != nil {
 		return err
@@ -169,7 +175,7 @@ func (r *Runner) GitCloneRemote(username, url string) error {
 	// Existenz prüfen
 	if _, err := os.Stat(repo); errors.Is(err, os.ErrNotExist) {
 		applog.Infof("GitCloneRemote: directory missing, cloning to %s", repo)
-		cmd := exec.Command("git", "clone", url, repo)
+		cmd := exec.Command("git", "clone", "--", url, repo)
 		cmd.Env = env
 		if err := cmd.Run(); err != nil {
 			applog.Warnf("GitCloneRemote: clone to %s failed: %v", repo, err)
@@ -187,7 +193,7 @@ func (r *Runner) GitCloneRemote(username, url string) error {
 		return errors.New("target directory is not empty – aborting clone")
 	}
 	applog.Infof("GitCloneRemote: directory exists and is empty, cloning into %s (.)", repo)
-	cmd := exec.Command("git", "clone", url, ".")
+	cmd := exec.Command("git", "clone", "--", url, ".")
 	cmd.Env = env
 	cmd.Dir = repo
 	if err := cmd.Run(); err != nil {

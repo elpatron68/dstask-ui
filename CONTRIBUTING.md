@@ -12,7 +12,7 @@ Open an [issue](https://github.com/elpatron68/dstask-ui/issues). For a bug, plea
 
 **Remove tokens, passwords, names and addresses of private servers and the texts of your tasks first.** Never attach `~/.dstask-ui/sources.yaml`: it contains your access data.
 
-Do not describe security problems in a public issue. Open one that only asks for a private contact.
+**Do not describe security problems in a public issue.** Report them [privately](https://github.com/elpatron68/dstask-ui/security/advisories/new) instead; only the maintainers can read the report.
 
 ## Connecting another service
 

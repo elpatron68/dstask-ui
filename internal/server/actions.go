@@ -111,11 +111,7 @@ func (s *Server) undoHandler(w http.ResponseWriter, r *http.Request) {
 		s.setFlash(w, "success", msg)
 		s.autoSync(username)
 	}
-	referer := r.Header.Get("Referer")
-	if referer == "" {
-		referer = "/open?html=1"
-	}
-	http.Redirect(w, r, referer, http.StatusSeeOther)
+	http.Redirect(w, r, localURL(r, r.Header.Get("Referer"), "/open?html=1"), http.StatusSeeOther)
 }
 
 // runTaskAction runs an action on a task and returns why it failed, if it did.
