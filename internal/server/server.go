@@ -37,6 +37,8 @@ type Server struct {
 
 	sessions   *auth.Sessions
 	loginDelay time.Duration // after a wrong password
+	// sources is nil unless UseDataDir was called
+	sources *sourceSync
 	// ListenAddr is the address that the app listens on
 	ListenAddr string
 }
@@ -521,6 +523,7 @@ function dstaskFlash(){
     <a href="/templates" class="{{if eq .Active "templates"}}active{{end}}">Templates</a>
     <a href="/context" class="{{if eq .Active "context"}}active{{end}}">Context</a>
     <a href="/history" class="{{if eq .Active "history"}}active{{end}}">History</a>
+    <a href="/sources" class="{{if eq .Active "sources"}}active{{end}}" title="Import issues from GitHub and other services">Sources</a>
     <a href="/now" target="_blank" title="Active and next tasks, for a phone or tablet">Second screen</a>
     <a href="/connect" class="{{if eq .Active "connect"}}active{{end}}">Connect phone</a>
     <a href="/version" class="{{if eq .Active "version"}}active{{end}}">Version</a>
@@ -1891,6 +1894,7 @@ func (s *Server) routes() {
 			}
 
 			dueDateValue, dueValue := taskDue(task)
+			sourceName, sourceURL := s.sourceLink(username, str(firstOf(task, "uuid", "UUID")))
 
 			hasProjectInSelect := false
 			for _, p := range projects {
@@ -1912,6 +1916,7 @@ func (s *Server) routes() {
 			}
 			_, _ = t.New("content").Parse(`
 <h2>Edit task #{{.TaskID}}</h2>
+{{if .SourceURL}}<p><a href="{{.SourceURL}}" target="_blank" rel="noopener noreferrer">Open in {{.SourceName}}</a></p>{{end}}
 <form method="post" action="/tasks/{{.TaskID}}/edit">
   <input type="hidden" name="return_to" value="{{.Referer}}"/>
   <div><label>Summary: <input name="summary" value="{{.Summary}}" required style="width:60%"></label></div>
@@ -1984,6 +1989,8 @@ func (s *Server) routes() {
 			show, entries, moreURL, canMore, ret := s.footerData(r, uname)
 			_ = t.Execute(w, map[string]any{
 				"Flash":              s.getFlash(r),
+				"SourceName":         sourceName,
+				"SourceURL":          sourceURL,
 				"TaskID":             id,
 				"Summary":            summary,
 				"Project":            project,
@@ -2373,6 +2380,8 @@ git push -u origin master</pre>`
 	s.mux.HandleFunc("/undo", s.undoHandler)
 	s.mux.HandleFunc("/now", s.handleNow)
 	s.mux.HandleFunc("/connect", s.handleConnect)
+	s.mux.HandleFunc("/sources", s.handleSources)
+	s.mux.HandleFunc("/sources/", s.handleSources)
 	s.mux.HandleFunc("/logout", s.handleLogout)
 	s.mux.HandleFunc("/history", s.historyHandler)
 }
@@ -2482,6 +2491,9 @@ func (s *Server) getFlash(r *http.Request) *flash {
 	if err != nil || c.Value == "" {
 		username, _ := auth.UsernameFromRequest(r)
 		if message := s.takeSyncFailure(username); message != "" {
+			return &flash{Type: "warning", Text: message}
+		}
+		if message := s.takeSourceFailure(username); message != "" {
 			return &flash{Type: "warning", Text: message}
 		}
 		return nil

@@ -17,14 +17,20 @@ func IsLocalAddress(addr string) bool {
 	return host == "localhost" || ip != nil && ip.IsLoopback()
 }
 
+// DataDir returns ~/.dstask-ui, where this app stores its own files.
+func DataDir() (string, error) {
+	home, err := os.UserHomeDir()
+	return filepath.Join(home, ".dstask-ui"), err
+}
+
 // SessionKey returns the key that signs sessions. It is created once, so that
 // users stay logged in when the app restarts.
 func SessionKey() ([]byte, error) {
-	home, err := os.UserHomeDir()
+	dir, err := DataDir()
 	if err != nil {
 		return nil, err
 	}
-	path := filepath.Join(home, ".dstask-ui", "session.key")
+	path := filepath.Join(dir, "session.key")
 	if key, err := os.ReadFile(path); err == nil && len(key) == 32 {
 		return key, nil
 	}

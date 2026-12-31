@@ -138,6 +138,22 @@ With HTTPS, a phone can install the second screen as an app and keeps the displa
 
 The computer must be on. If it cannot be reached, the installed app says so and reconnects by itself.
 
+### Sources: issues as tasks
+"More" → "Sources" imports open issues from **GitHub** and from **Gitea, Forgejo or Codeberg**. By default these are the issues assigned to you; you can also select repositories to import all of their issues. The app checks them every 15 minutes and after you complete a task.
+
+1. Create an access token. The page "Sources" links to the right place:
+   - GitHub: the link opens a form with the permission already filled in. A fine-grained token needs "Issues: Read and write" for your repositories; it only covers repositories of one owner. A classic token needs the scope `repo`, or `public_repo` for public repositories only.
+   - Gitea, Forgejo, Codeberg: "Settings" → "Applications", with read access to repositories and write access to issues.
+2. Enter it under "Sources". You see a preview first; nothing is changed before you confirm it, and the source is not active until then.
+
+What is synced:
+- Title, due date, link and text of an issue become a task with the name of the repository as project and a tag such as `github`. Later, only title and due date follow the issue, until you change them in dstask. Notes, tags, project and priority are yours.
+- If an issue is closed or reopened, so is its task.
+- **If you complete a task, its issue is closed about 30 seconds later, visible to everybody who can see the issue.** Until then you can undo it. You can switch this off for each source.
+- If you remove a task, the issue stays as it is and is not imported again.
+
+Pull requests and comments are not synced, and new tasks do not become issues. If you use several computers with a common task repository, each needs its own setup under "Sources", but issues are not imported twice. The token is stored unencrypted in `~/.dstask-ui/sources.yaml`, readable only by you, and never in the task repository. Servers must use HTTPS, except on this computer.
+
 ### Endpoints for setup/sync
 - `POST /sync/clone-remote` – clone a remote repository into `~/.dstask` (new or empty directory).
 - `POST /sync/set-remote` – set `remote origin` for an existing `.dstask` Git repository.
@@ -356,6 +372,7 @@ git branch --set-upstream-to=<remote>/<branch> master
 - `/now` (second screen: active and next tasks; POST start, stop, done)
 - `/connect` (QR code that opens the second screen on a phone)
 - `/manifest.webmanifest`, `/sw.js`, `/icon-*.png`, `/apple-touch-icon.png` (installable app, without login)
+- `/sources` (set up sources), `POST /sources/{id}/sync` (sync one source now)
 - `/login`, `/logout` (session cookie for 30 days, as alternative to Basic Auth)
 - `/version`, `/sync` (GET info, POST run)
 
