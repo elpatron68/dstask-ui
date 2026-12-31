@@ -31,6 +31,7 @@ known vulnerabilities concern the app.
 | `internal/server/security.go` | Security headers, `localURL` for redirects, types that the music proxy passes on |
 | `internal/server/tasklist.go` | Shared handler for all task lists |
 | `internal/server/actions.go` | Arguments for task actions, history page, undo |
+| `internal/server/batch.go` | Actions and changes for several selected tasks |
 | `internal/server/links.go` | Links from tasks, tags and projects to the edit page and filtered lists |
 | `internal/server/taskmusic.go` | Station of a task: saving from the forms, player tokens |
 | `internal/server/autosync.go` | Background sync after changes, reports failures once |
