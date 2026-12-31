@@ -316,7 +316,12 @@ func (s *Server) addSource(w http.ResponseWriter, r *http.Request, username stri
 			return
 		}
 	}
-	if err := checkSource(r.Context(), c); err != nil {
+	if r.PostFormValue("accept") != "" {
+		err = acceptCertificate(r.Context(), &c)
+	} else if err = checkSource(r.Context(), c); isUntrusted(err) {
+		err = fmt.Errorf("%w. If this is your own server, select \"Accept a self-signed certificate\"", err)
+	}
+	if err != nil {
 		fail(err)
 		return
 	}
@@ -342,6 +347,24 @@ func checkSource(ctx context.Context, c source.Config) error {
 	provider, err := c.Open()
 	if err == nil {
 		_, err = provider.List(ctx)
+	}
+	return err
+}
+
+func isUntrusted(err error) bool {
+	var untrusted *source.UntrustedError
+	return errors.As(err, &untrusted)
+}
+
+// acceptCertificate checks the source and accepts the current certificate of
+// its server, if the computer does not trust it anyway.
+func acceptCertificate(ctx context.Context, c *source.Config) error {
+	c.Certificate = ""
+	err := checkSource(ctx, *c)
+	var untrusted *source.UntrustedError
+	if errors.As(err, &untrusted) {
+		c.Certificate = untrusted.PEM()
+		err = checkSource(ctx, *c)
 	}
 	return err
 }
@@ -383,6 +406,14 @@ func (s *Server) sourceAction(w http.ResponseWriter, r *http.Request, username, 
 			c.Token = strings.TrimSpace(r.PostFormValue("token"))
 			if err = checkSource(r.Context(), c); err == nil {
 				change("The new token or password works.", func(old *source.Config) bool { old.Token = c.Token; return true })
+			}
+		case "certificate":
+			if err = acceptCertificate(r.Context(), &c); err == nil {
+				text := "The computer trusts the certificate."
+				if c.Certificate != "" {
+					text = "Accepted the certificate " + c.CertificateInfo() + "."
+				}
+				change(text, func(old *source.Config) bool { old.Certificate = c.Certificate; return true })
 			}
 		case "remove":
 			change("Source removed. Its tasks are kept.", func(*source.Config) bool { return false })
@@ -488,7 +519,7 @@ func (s *Server) renderSources(w http.ResponseWriter, r *http.Request, username,
 
 const sourcesTemplate = `<h2>Sources</h2>
 <p>Import open issues and the tasks of other apps as tasks. They are checked every 15 minutes.</p>
-{{range .Rows}}<section class="source" style="border:1px solid var(--border);border-radius:6px;padding:12px;margin:12px 0;">
+{{range $row := .Rows}}<section class="source" style="border:1px solid var(--border);border-radius:6px;padding:12px;margin:12px 0;">
 <h3 style="margin-top:0">{{.Name}}{{if ne .Name .Label}} <small>({{.Label}})</small>{{end}}{{if .Paused}} – paused{{end}}</h3>
 {{if not .Confirmed}}<div class="flash warning">Not active yet, so nothing is synced. Check the preview and activate the source there.</div>
 {{else if .Status.Error}}<div class="flash error">{{.Synced}}: {{.Status.Error}}</div>
@@ -501,6 +532,8 @@ const sourcesTemplate = `<h2>Sources</h2>
 </div>
 {{if .Kind.HasRepos}}<form method="get" action="/sources/{{.ID}}/preview" style="margin-top:8px"><label>All issues of these repositories: <input name="repos" size="40" value="{{range $i, $r := .Repos}}{{if $i}} {{end}}{{$r}}{{end}}" placeholder="owner/name, owner/name" autocomplete="off"></label> <button type="submit">Preview</button></form>{{end}}
 <form method="post" action="/sources/{{.ID}}/close" style="margin-top:8px"><label><input type="checkbox" name="close" value="1" {{if .Close}}checked{{end}}> When I complete a task, complete it in the source, too</label> <button type="submit">Save</button></form>
+{{with .CertificateInfo}}<details style="margin-top:8px"><summary>Accepted certificate</summary><p style="overflow-wrap:anywhere">{{.}}</p>
+<form method="post" action="/sources/{{$row.ID}}/certificate" onsubmit="return confirm('Accept the current certificate of this server? Only do this if you know that it was renewed.')"><button type="submit">Accept the current certificate</button></form></details>{{end}}
 <details style="margin-top:8px"><summary>Replace access token or password</summary>
 <form method="post" action="/sources/{{.ID}}/token"><input type="password" name="token" required autocomplete="off" aria-label="New access token or password"> <button type="submit">Save</button></form>
 <p>{{with .TokenURL}}<a href="{{.}}" target="_blank" rel="noopener noreferrer">Create a token</a>{{end}}</p></details>
@@ -518,6 +551,7 @@ const sourcesTemplate = `<h2>Sources</h2>
 {{.TokenHint}}</div>{{end}}
 <p><small>The token or password is stored on this computer only, in <code>~/.dstask-ui/sources.yaml</code>.</small></p>
 <div><label><input type="checkbox" name="close" value="1" checked> When I complete a task, complete it in the source, too (closes issues)</label></div>
+<div><label><input type="checkbox" name="accept" value="1"> Accept a self-signed certificate (only for your own servers)</label></div>
 <div style="margin-top:8px"><button type="submit">Connect and show preview</button></div>
 </form>
 <script>
@@ -551,6 +585,7 @@ const sourcePreviewTemplate = `<h2>Preview: {{.Source.Name}}</h2>
 {{if .Error}}<div class="flash error">{{.Error}}</div>
 <p><a href="/sources">Back</a></p>
 {{else}}<p>{{if .Kind.HasRepos}}Issues assigned to you{{range .Source.Repos}}, and all of <strong>{{.}}</strong>{{end}}.{{else}}Open tasks of all your lists.{{end}}</p>
+{{with .Source.CertificateInfo}}<div class="flash warning" style="overflow-wrap:anywhere">This computer does not trust the certificate of the server. Compare it with the one that your browser shows for the server: {{.}}</div>{{end}}
 {{if .Groups}}<p>Nothing has been changed yet: <strong>{{.Summary}}</strong>.</p>
 {{else if .Source.Confirmed}}<p><strong>There is nothing new to import at the moment.</strong></p>
 {{else}}<p><strong>There is nothing to import at the moment.</strong> {{if .Kind.HasRepos}}No open issue is assigned to you, or the token does not cover its repository. {{else}}There are no open tasks. {{end}}Activate the source anyway to import them as soon as there are any.</p>{{end}}

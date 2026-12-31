@@ -158,6 +158,8 @@ Tasks from CalDAV work the same way, with the name of their list as project and 
 
 Pull requests and comments are not synced, and new tasks are not created in the source. If you use several computers with a common task repository, each needs its own setup under "Sources", but issues are not imported twice. The token is stored unencrypted in `~/.dstask-ui/sources.yaml`, readable only by you, and never in the task repository. Servers must use HTTPS, except on this computer.
 
+**Self-signed certificates:** If your computer does not trust the certificate of your own server, select "Accept a self-signed certificate" when you add the source. The app then accepts exactly this certificate, for this source only, and the preview shows its fingerprint for comparison. If the server gets another certificate, the sync stops before the token is sent, until you choose "Accept the current certificate" under "Sources". The name and the expiry date must be valid in any case. If your organization has its own certificate authority, it is better to install its root certificate in the operating system; then you do not need this option.
+
 ### Endpoints for setup/sync
 - `POST /sync/clone-remote` – clone a remote repository into `~/.dstask` (new or empty directory).
 - `POST /sync/set-remote` – set `remote origin` for an existing `.dstask` Git repository.

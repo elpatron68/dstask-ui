@@ -20,6 +20,7 @@ const (
 
 // apiClient sends JSON requests to a service.
 type apiClient struct {
+	client *http.Client
 	base   string
 	header map[string]string
 }
@@ -98,9 +99,9 @@ func (c apiClient) do(ctx context.Context, method, path string, in, out any) err
 	for k, v := range c.header {
 		req.Header.Set(k, v)
 	}
-	res, err := httpClient.Do(req)
+	res, err := c.client.Do(req)
 	if err != nil {
-		return err
+		return certError(err)
 	}
 	defer res.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxResponse+1))

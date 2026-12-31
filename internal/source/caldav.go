@@ -15,6 +15,7 @@ import (
 // caldav connects to the task lists of a CalDAV server (RFC 4791), such as
 // OpenTodo or Nextcloud Tasks. Item.Ref is the path of the calendar object.
 type caldav struct {
+	client         *http.Client
 	server         *url.URL
 	user, password string
 	lists          []davList // found by List
@@ -33,7 +34,11 @@ func newCalDAV(c Config) (Provider, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &caldav{server: u, user: c.User, password: c.Token}, nil
+	client, err := c.client(davClient)
+	if err != nil {
+		return nil, err
+	}
+	return &caldav{client: client, server: u, user: c.User, password: c.Token}, nil
 }
 
 const (
@@ -143,9 +148,9 @@ func (d *caldav) do(ctx context.Context, method, path, body string, header map[s
 		for k, v := range header {
 			req.Header.Set(k, v)
 		}
-		res, err := davClient.Do(req)
+		res, err := d.client.Do(req)
 		if err != nil {
-			return nil, nil, "", err
+			return nil, nil, "", certError(err)
 		}
 		data, err := io.ReadAll(io.LimitReader(res.Body, maxResponse+1))
 		res.Body.Close()
@@ -245,7 +250,8 @@ func (d *caldav) principal(ctx context.Context) (string, error) {
 			}
 			err = errors.New("no CalDAV service found at this address")
 		}
-		if ctx.Err() != nil || isStatus(err, http.StatusUnauthorized, http.StatusTooManyRequests) {
+		var untrusted *UntrustedError
+		if ctx.Err() != nil || errors.As(err, &untrusted) || isStatus(err, http.StatusUnauthorized, http.StatusTooManyRequests) {
 			return "", err
 		}
 		if first == nil || isStatus(first, http.StatusNotFound, http.StatusMethodNotAllowed) {

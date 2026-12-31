@@ -52,6 +52,9 @@ type Config struct {
 	Server string `yaml:"server,omitempty"`
 	User   string `yaml:"user,omitempty"` // only for types with NeedsUser
 	Token  string `yaml:"token"`          // access token or password
+	// Certificate is the certificate of the server (PEM), if the user accepted
+	// one that the computer does not trust
+	Certificate string `yaml:"certificate,omitempty"`
 	// Repos are repositories whose issues are all imported, not only those
 	// assigned to the user
 	Repos []string `yaml:"repos,omitempty"`
