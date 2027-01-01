@@ -93,7 +93,9 @@ func updateAsset(goos, goarch string) string {
 	case "windows":
 		name += ".exe"
 	case "linux":
-		if goarch == "arm" {
+		// dstask has no build for 64-bit ARM. The one for 32 bits also runs on
+		// most computers with such a system, such as a Raspberry Pi; see canStart.
+		if _, ok := updateChecksums[name]; !ok && (goarch == "arm" || goarch == "arm64") {
 			name = "dstask-linux-arm5"
 		}
 	}
@@ -108,8 +110,7 @@ func updateAsset(goos, goarch string) string {
 func installUpdate() (string, error) {
 	asset := updateAsset(runtime.GOOS, runtime.GOARCH)
 	if asset == "" {
-		return "", fmt.Errorf("no dstask download for %s/%s; install it with: go install github.com/naggie/dstask/cmd/dstask@%s",
-			runtime.GOOS, runtime.GOARCH, updateVersion)
+		return "", errNoDownload()
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -120,7 +121,26 @@ func installUpdate() (string, error) {
 		name += ".exe"
 	}
 	target := filepath.Join(home, ".dstask-ui", "bin", name)
-	return target, ensureFile(target, updateBaseURL+asset, updateChecksums[asset])
+	if err := ensureFile(target, updateBaseURL+asset, updateChecksums[asset]); err != nil {
+		return "", err
+	}
+	if !canStart(target) {
+		return "", errNoDownload()
+	}
+	return target, nil
+}
+
+func errNoDownload() error {
+	return fmt.Errorf("no dstask download that runs on %s/%s; install it with: go install github.com/naggie/dstask/cmd/dstask@%s",
+		runtime.GOOS, runtime.GOARCH, updateVersion)
+}
+
+// canStart reports whether this computer can run a dstask binary. Some 64-bit
+// ARM processors cannot run programs for 32 bits.
+func canStart(bin string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), versionTimeout)
+	defer cancel()
+	return exec.CommandContext(ctx, bin, "version").Run() == nil
 }
 
 // ensureFile downloads an executable unless the target already exists with the

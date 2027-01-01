@@ -42,7 +42,9 @@ func TestUpdateAsset(t *testing.T) {
 	cases := map[[2]string]string{
 		{"linux", "amd64"}:   "dstask-linux-amd64",
 		{"linux", "arm"}:     "dstask-linux-arm5",
-		{"linux", "arm64"}:   "",
+		{"linux", "arm64"}:   "dstask-linux-arm5",
+		{"linux", "386"}:     "",
+		{"windows", "arm64"}: "",
 		{"darwin", "arm64"}:  "dstask-darwin-arm64",
 		{"windows", "amd64"}: "dstask-windows-amd64.exe",
 	}
@@ -50,6 +52,16 @@ func TestUpdateAsset(t *testing.T) {
 		if got := updateAsset(platform[0], platform[1]); got != want {
 			t.Errorf("%v: got %q, want %q", platform, got, want)
 		}
+	}
+}
+
+func TestCanStart(t *testing.T) {
+	other := filepath.Join(t.TempDir(), "dstask.exe")
+	if err := os.WriteFile(other, []byte("\x7fELF for another processor"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if canStart(other) || canStart(other+"-missing") {
+		t.Error("a program that cannot run counts as usable")
 	}
 }
 

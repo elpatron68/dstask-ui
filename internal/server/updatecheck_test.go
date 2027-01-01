@@ -128,7 +128,7 @@ func TestRunUpdateCheck_Stops(t *testing.T) {
 func TestReleaseFile(t *testing.T) {
 	for _, c := range [][3]string{
 		{"windows", "arm64", "dstask-web-windows-arm64.exe"}, {"linux", "amd64", "dstask-web-linux-amd64"}, {"darwin", "arm64", "dstask-web-darwin-arm64"},
-		{"linux", "386", ""}, {"freebsd", "amd64", ""},
+		{"linux", "arm64", "dstask-web-linux-arm64"}, {"linux", "arm", "dstask-web-linux-armv6"}, {"linux", "386", ""}, {"freebsd", "amd64", ""},
 	} {
 		if got := releaseFile(c[0], c[1]); got != c[2] {
 			t.Errorf("%s/%s: %q", c[0], c[1], got)

@@ -32,6 +32,7 @@ Download the program for your system from the [latest release](https://github.co
 | Windows | `dstask-web-windows-amd64.exe`, or `dstask-web-windows-arm64.exe` for ARM |
 | macOS | `dstask-web-darwin-arm64` (Apple silicon) or `dstask-web-darwin-amd64` (Intel) |
 | Linux | `dstask-web-linux-amd64` or `dstask-web-linux-arm64` |
+| Raspberry Pi | `dstask-web-linux-arm64` if `dpkg --print-architecture` shows `arm64`, otherwise `dstask-web-linux-armv6` |
 
 The programs are not signed. On Linux and macOS, make the file executable with `chmod +x`. If macOS refuses to start it, run `xattr -d com.apple.quarantine` with the file name once. You can also [build it from source](#build-from-source).
 
@@ -85,7 +86,8 @@ The app runs as your user and not as a service of the whole system, because it n
 ### First-start behavior (setup flow)
 - **dstask binary check**: The binary is taken from `config.yaml` or discovered via PATH. If it is missing or older than 1.2, the app downloads dstask v1.4.0 from the official GitHub releases, verifies its checksum and installs it to `~/.dstask-ui/bin` for its own use. Your existing installation is not changed.
   - Disable this with `dstaskAutoUpdate: false` or `DSTWEB_DSTASK_AUTOUPDATE=false`.
-  - Without a suitable download (Linux and Windows on ARM64) or without network access, an outdated dstask is used with a warning in the log. If dstask is missing, the server opens the releases page and shows installation instructions (see Troubleshooting).
+  - There is no dstask for Linux on ARM64. The app installs the 32-bit version instead, which runs on a Raspberry Pi, but not on every ARM64 computer.
+  - Without a suitable download (such as Windows on ARM64) or without network access, an outdated dstask is used with a warning in the log. If dstask is missing, the server opens the releases page and shows installation instructions (see Troubleshooting).
 - **`.dstask` repo check**: For each user (per `repos`) we check whether the `.dstask` directory exists.
   - If missing: the app tries to initialize the `dstask` repository non-interactively (auto-answer "y"). This creates the local structure only; no Git remote is configured.
   - The home page shows whether a `.git` repo is present and whether a remote is configured.
