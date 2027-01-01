@@ -186,6 +186,8 @@ func activeFromPath(path string) string {
 		return "unorganised"
 	case strings.HasPrefix(path, "/history"):
 		return "history"
+	case path == "/time":
+		return "time"
 	case path == "/help":
 		return "help"
 	case strings.HasPrefix(path, "/undo"):

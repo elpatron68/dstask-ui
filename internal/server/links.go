@@ -68,7 +68,7 @@ func listURL(operator string) string {
 func navMore(page any) string {
 	active, _ := page.(string)
 	switch active {
-	case "unorganised", "templates", "context", "history", "sources", "connect", "help", "version":
+	case "unorganised", "templates", "context", "history", "time", "sources", "connect", "help", "version":
 		return strings.ToUpper(active[:1]) + active[1:]
 	}
 	return ""

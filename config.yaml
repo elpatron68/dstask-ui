@@ -10,6 +10,7 @@
 listen: "127.0.0.1:8080"   # this computer only; ":8080" for all networks (requires a password other than "admin")
 autoSync: true  # sync after each change if there is a Git remote
 dstaskAutoUpdate: true  # install a suitable dstask at startup if it is missing or too old
+timeWarnHours: 10  # mark longer times of tasks, in case you forgot to stop them; 0 = off
 updateCheck: true  # ask GitHub once a day for a new version of dstask-web; nothing is installed
 
 # Users (Basic Auth). passwordHash is a bcrypt hash (e.g., cost 10).
