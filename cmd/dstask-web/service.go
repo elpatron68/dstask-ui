@@ -25,6 +25,13 @@ const serviceUsage = `Usage: dstask-web service install|status|uninstall
 
 // serviceCommand runs "dstask-web service ..." and returns the exit code.
 func serviceCommand(args []string, out io.Writer) int {
+	if len(args) > 0 {
+		switch args[len(args)-1] {
+		case "help", "-h", "-help", "--help":
+			fmt.Fprint(out, serviceUsage)
+			return 0
+		}
+	}
 	if len(args) != 1 {
 		fmt.Fprint(out, serviceUsage)
 		return 2
