@@ -171,6 +171,7 @@ jobs:
         target:
           - { goos: linux,   goarch: amd64 }
           - { goos: linux,   goarch: arm64 }
+          - { goos: linux,   goarch: arm, goarm: '6', name: armv6 }  # Raspberry Pi with a 32-bit system
           - { goos: windows, goarch: amd64 }
           - { goos: windows, goarch: arm64 }
           - { goos: darwin,  goarch: amd64 }
@@ -185,9 +186,10 @@ jobs:
         env:
           GOOS: ${{ matrix.target.goos }}
           GOARCH: ${{ matrix.target.goarch }}
+          GOARM: ${{ matrix.target.goarm }}
         run: |
-          BIN_NAME=dstask-web-${{ matrix.target.goos }}-${{ matrix.target.goarch }}
-          OUT=bin/${{ matrix.target.goos }}-${{ matrix.target.goarch }}
+          BIN_NAME=dstask-web-${{ matrix.target.goos }}-${{ matrix.target.name || matrix.target.goarch }}
+          OUT=bin/${{ matrix.target.goos }}-${{ matrix.target.name || matrix.target.goarch }}
           mkdir -p "$OUT"
           EXT=""
           if [ "$GOOS" = "windows" ]; then EXT=".exe"; fi
@@ -195,8 +197,8 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: dstask-web-${{ matrix.target.goos }}-${{ matrix.target.goarch }}
-          path: bin/${{ matrix.target.goos }}-${{ matrix.target.goarch }}/*
+          name: dstask-web-${{ matrix.target.goos }}-${{ matrix.target.name || matrix.target.goarch }}
+          path: bin/${{ matrix.target.goos }}-${{ matrix.target.name || matrix.target.goarch }}/*
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')

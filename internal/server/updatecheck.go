@@ -115,6 +115,9 @@ func (s *Server) RunUpdateCheck(ctx context.Context) {
 // releaseFile returns the name of the program in the releases, or "" if there
 // is none for the system. See the build in ci.yml.
 func releaseFile(goos, goarch string) string {
+	if goos == "linux" && goarch == "arm" {
+		return "dstask-web-linux-armv6"
+	}
 	if goarch != "amd64" && goarch != "arm64" {
 		return ""
 	}
