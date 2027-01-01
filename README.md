@@ -50,7 +50,7 @@ $env:DSTWEB_PASS = 'your-password'
 .\dstask-web-windows-amd64.exe
 ```
 
-Then open <http://localhost:8080/> and log in. Without `DSTWEB_PASS`, the password is `admin`, and only this computer can reach the app. Use `-listen 127.0.0.1:3000` for another port. To save password and settings permanently, see [Configuration](#configuration). The app can also [start automatically](#start-automatically).
+Then open <http://localhost:8080/> and log in. Without `DSTWEB_PASS`, the password is `admin`, and only this computer can reach the app. Use `-listen 127.0.0.1:3000` for another port; `dstask-web help` shows all commands and options. To save password and settings permanently, see [Configuration](#configuration). The app can also [start automatically](#start-automatically).
 
 ### Start automatically
 Run the downloaded program once with `service install`, for example:

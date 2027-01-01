@@ -25,7 +25,7 @@ known vulnerabilities concern the app.
 
 | Path | Purpose |
 |---|---|
-| `cmd/dstask-web/` | Entry point: config, users, startup checks, HTTP server |
+| `cmd/dstask-web/` | Entry point: config, users, startup checks, HTTP server; command line and its help text in `usage.go` |
 | `internal/server/server.go` | Base layout, all routes (`routes()`), flash, CSRF token, auto sync |
 | `internal/server/csrf.go` | Cross-origin check for state-changing requests |
 | `internal/server/security.go` | Security headers, `localURL` for redirects, types that the music proxy passes on |

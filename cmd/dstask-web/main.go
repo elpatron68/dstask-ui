@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"flag"
 	stdlog "log"
 	"net/http"
 	"os"
@@ -31,12 +30,13 @@ func main() {
 		os.Exit(serviceCommand(os.Args[2:], os.Stdout))
 	}
 
-	listenFlag := flag.String("listen", "", "override listen address (e.g. 127.0.0.1:3000, or :8080 for all networks)")
-	logFlag := flag.String("log", "", "write messages to this file instead of the terminal")
-	flag.Parse()
-	if *logFlag != "" {
+	opts, start, code := parseArgs(os.Args[1:], os.Stdout, os.Stderr)
+	if !start {
+		os.Exit(code)
+	}
+	if opts.log != "" {
 		// Replaced at each start, so that it does not grow without limit
-		f, err := os.Create(*logFlag)
+		f, err := os.Create(opts.log)
 		if err != nil {
 			stdlog.Fatalf("cannot write messages: %v", err)
 		}
@@ -52,7 +52,7 @@ func main() {
 		stdlog.Fatalf("config error: %v", err)
 	}
 
-	listenAddr := resolveListenAddress(cfg, *listenFlag)
+	listenAddr := resolveListenAddress(cfg, opts.listen)
 
 	// Init logging
 	applog.InitFromEnvFallback(cfg.Logging.Level)

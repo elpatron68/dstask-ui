@@ -21,6 +21,15 @@ func TestServiceCommand_Usage(t *testing.T) {
 	}
 }
 
+func TestServiceCommand_Help(t *testing.T) {
+	for _, args := range [][]string{{"-h"}, {"--help"}, {"help"}, {"install", "-h"}} {
+		var out strings.Builder
+		if code := serviceCommand(args, &out); code != 0 || out.String() != serviceUsage {
+			t.Errorf("%q: %d %s", args, code, out.String())
+		}
+	}
+}
+
 func TestClearSettings(t *testing.T) {
 	t.Setenv("DSTWEB_PASS", "secret")
 	if got := strings.Join(clearSettings(), " "); !strings.Contains(got, "DSTWEB_PASS") || strings.Contains(got, "secret") || os.Getenv("DSTWEB_PASS") != "" {
