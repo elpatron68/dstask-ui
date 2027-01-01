@@ -35,6 +35,7 @@ known vulnerabilities concern the app.
 | `internal/server/help.go` | Help page; its filter examples are tested with dstask |
 | `internal/server/messages.go` | Texts of the messages after actions |
 | `internal/dstask/phases.go`, `internal/server/time.go` | Time spent on tasks: calculated from the Git history of the directory `active`, never stored |
+| `internal/dstask/corrections.go` | Corrections of these times: one new file each in `time/` of the task repository, never changed, so that syncs cannot conflict |
 | `internal/server/drafts.go` | Input of task and template forms after an error, in memory only |
 | `internal/service/`, `cmd/dstask-web/service.go` | `dstask-web service`: automatic start with systemd, launchd and the Task Scheduler. Tests must only record the commands: never register anything on the computer of the user |
 | `internal/version/`, `internal/server/updatecheck.go` | Version of the app, daily check for a new release |

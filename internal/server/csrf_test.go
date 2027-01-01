@@ -63,6 +63,7 @@ func TestMutatingRoutesRejectCrossOrigin(t *testing.T) {
 		{"POST", "/sync/clone-remote"},
 		{"POST", "/undo"},
 		{"POST", "/now"},
+		{"POST", "/time/11111111-1111-4111-8111-111111111111/1"},
 		{"POST", "/sources"},
 		{"POST", "/sources/1/confirm"},
 		{"POST", "/sources/1/remove"},

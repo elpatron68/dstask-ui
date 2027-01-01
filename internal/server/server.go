@@ -83,10 +83,12 @@ func NewServerWithConfig(userStore auth.UserStore, cfg *config.Config) *Server {
 		"listURL":        listURL,
 		"navMore":        navMore,
 		"duration":       formatDuration,
+		"isLong":         s.isLong,
 		"updateInfo":     s.updateInfo,
 		"currentUser":    func() string { return "" }, // see page
 	})
 	template.Must(baseTpl.New("updateNotice").Parse(updateNotice))
+	template.Must(baseTpl.New("phases").Parse(phasesTemplate))
 	template.Must(baseTpl.New("taskTime").Parse(taskTimeTemplate))
 	template.Must(baseTpl.New("musicFields").Parse(musicFieldsTemplate))
 	s.layoutTpl = template.Must(baseTpl.Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>dstask</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -110,6 +112,7 @@ tbody tr:nth-child(even){background:var(--stripe)}
 table, th, td, table pre {font-size:13px}
 .badge{display:inline-block;padding:2px 6px;border-radius:12px;font-size:inherit;line-height:1}
 .running{color:var(--muted);font-size:12px;white-space:nowrap}
+.long{color:var(--yellowfg);background:var(--yellow);font-weight:600}
 .badge.status.active{background:var(--green);color:var(--greenfg)}
 .badge.status.pending{background:var(--indigo);color:var(--indigofg)}
 .badge.status.paused{background:var(--yellow);color:var(--yellowfg)}
@@ -2372,6 +2375,7 @@ git push -u origin master</pre>`
 	s.mux.HandleFunc("/logout", s.handleLogout)
 	s.mux.HandleFunc("/history", s.historyHandler)
 	s.mux.HandleFunc("/time", s.handleTime)
+	s.mux.HandleFunc("/time/", s.handleCorrectTime)
 	s.mux.HandleFunc("/help", s.handleHelp)
 }
 

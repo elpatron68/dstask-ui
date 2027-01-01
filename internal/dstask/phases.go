@@ -13,6 +13,11 @@ type Phase struct {
 	UUID  string
 	Start time.Time
 	End   time.Time // zero while the task is still active
+
+	Began, Ended time.Time // as recorded, before a correction
+	Corrected    bool      // also if the user has confirmed the recorded times
+	Confirmed    bool      // the user has checked the end, too
+	Excluded     bool      // does not count
 }
 
 // Until returns the end of the phase, or now if it still lasts.
@@ -54,7 +59,11 @@ func (r *Runner) Phases(username string) ([]Phase, error) {
 	if err != nil {
 		return nil, err
 	}
-	phases := parsePhases(out, active)
+	repo, err := r.RepoDirForUser(username)
+	if err != nil {
+		return nil, err
+	}
+	phases := correctPhases(parsePhases(out, active), readCorrections(repo))
 	r.phasesMu.Lock()
 	defer r.phasesMu.Unlock()
 	if r.phases == nil {

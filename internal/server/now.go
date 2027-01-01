@@ -38,7 +38,7 @@ form{margin:0}
 {{range .Active}}<section class="active">
   <div class="summary">{{.summary}}</div>
   {{template "meta" .}}
-  {{with .time}}<div class="meta">active for {{duration .Running}}{{if gt (len .Phases) 1}} · {{duration .Total}} in total{{end}}</div>{{end}}
+  {{with .time}}<div class="meta{{if .Long}} overdue{{end}}">active for {{duration .Running}}{{if gt (len .Phases) 1}} · {{duration .Total}} in total{{end}}</div>{{end}}
   {{with .notes}}<div class="notes">{{renderMarkdown .}}</div>{{end}}
   <div class="buttons">
     <form method="post" action="/now"><input type="hidden" name="uuid" value="{{.uuid}}"><button name="action" value="stop">Stop</button></form>

@@ -72,6 +72,7 @@ const helpPage = `<div class="help">
 
 <h3 id="time">Time</h3>
 <p>dstask records when you start, stop and complete a task. From this, <a href="/time">Time</a> calculates how long your tasks were active, also for the past, with sums for tasks, projects and days. Lists and the second screen show how long a task has been active, and the page of a task shows all its times. Breaks without "stop" count as well, and tasks completed without "start" have no time.</p>
+<p>If you forgot to stop a task, click "correct" next to the time. You can change start and end, or exclude the time. Unusually long times are marked; save them without a change to confirm them. Corrections are synced with your tasks, and "Undo" takes them back.</p>
 
 <h3 id="undo">Undo</h3>
 <p>The button "Undo" takes back the last change. The <a href="/history">history</a> shows the latest changes and can undo several at once. An undo can be undone as well.</p>

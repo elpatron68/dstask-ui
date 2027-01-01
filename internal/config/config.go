@@ -41,6 +41,9 @@ type Config struct {
 	DstaskAutoUpdate bool `yaml:"dstaskAutoUpdate"`
 	// UpdateCheck looks for new releases of this app once a day; it installs nothing
 	UpdateCheck bool `yaml:"updateCheck"`
+	// TimeWarnHours marks times of tasks that are longer, because the user may have
+	// forgotten to stop the task; 0 switches this off
+	TimeWarnHours int `yaml:"timeWarnHours"`
 	// Plugins are commands that connect further sources, by name
 	Plugins map[string][]string `yaml:"plugins,omitempty"`
 }
@@ -60,6 +63,7 @@ func Default() *Config {
 
 		DstaskAutoUpdate: true,
 		UpdateCheck:      true,
+		TimeWarnHours:    10,
 	}
 }
 
@@ -165,6 +169,9 @@ func applyEnvOverrides(cfg *Config) {
 		} else if v == "0" || strings.EqualFold(v, "false") {
 			cfg.DstaskAutoUpdate = false
 		}
+	}
+	if n, err := strconv.Atoi(os.Getenv("DSTWEB_TIME_WARN_HOURS")); err == nil && n >= 0 {
+		cfg.TimeWarnHours = n
 	}
 	if v := os.Getenv("DSTWEB_UPDATE_CHECK"); v != "" {
 		if v == "1" || strings.EqualFold(v, "true") {

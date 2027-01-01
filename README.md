@@ -103,7 +103,7 @@ The app runs as your user and not as a service of the whole system, because it n
 - **Context**: show, set and clear it; an active context is shown above the lists
 - **Templates**: create, edit and delete templates, and create tasks from them
 - **Undo**: roll back the last action with the button in the navigation, or several changes at once on the history page
-- **Time**: how long your tasks were active, calculated from the history of dstask, with sums for tasks, projects and days, and a CSV download
+- **Time**: how long your tasks were active, calculated from the history of dstask, with sums for tasks, projects and days, and a CSV download. Times can be corrected if you forgot to stop a task. Corrections are small files in the directory `time` of the task repository, and are synced
 - **Links**: addresses in summaries and notes are clickable; "Open URLs" lists all of a task
 - **[Radio stations](#radio-stations)**: a station for each task, which starts and stops with it
 - **[Sync](#sync)** with a Git remote after every change, including the stations
@@ -210,6 +210,7 @@ listen: "127.0.0.1:8080"        # this computer only; ":8080" for all networks
 autoSync: true                  # sync after each change if there is a remote
 dstaskAutoUpdate: true          # install a suitable dstask if it is missing or too old
 updateCheck: true               # look for a new version once a day
+timeWarnHours: 10               # mark longer times of tasks, in case you forgot "stop"; 0 = off
 # dstaskBin: "/usr/local/bin/dstask"   # default: search in PATH
 users:                          # if empty, DSTWEB_USER and DSTWEB_PASS are used
   - username: "alice"
@@ -234,6 +235,7 @@ Environment variables have priority over the file, and `-listen` has priority ov
 | `DSTWEB_DSTASK_BIN` | `dstaskBin` |
 | `DSTWEB_DSTASK_AUTOUPDATE` | `dstaskAutoUpdate` (`true` or `false`) |
 | `DSTWEB_UPDATE_CHECK` | `updateCheck` (`true` or `false`) |
+| `DSTWEB_TIME_WARN_HOURS` | `timeWarnHours` |
 | `DSTWEB_GIT_AUTOSYNC` | `autoSync` (`true` or `false`) |
 | `DSTWEB_LOG_LEVEL` | `logging.level` |
 | `DSTWEB_UI_SHOW_CMDLOG`, `DSTWEB_CMDLOG_MAX` | `ui.showCommandLog`, `ui.commandLogMax` |
@@ -323,7 +325,7 @@ go build -o bin/dstask-web ./cmd/dstask-web
 - `/templates` (GET list, POST create), `/templates/new` (form), `/templates/{id}/edit` (GET form, POST update), `POST /templates/{id}/delete`
 - `/history` (latest changes with undo buttons)
 - `POST /undo` (roll back the last action, or the latest `steps` changes; with `head`, only if that commit is still the latest)
-- `/time` (how long tasks were active; `range=today|week|month|custom`, `from` and `to` as dates, `format=csv`)
+- `/time` (how long tasks were active; `range=today|week|month|custom`, `from` and `to` as dates, `format=csv`), `/time/{uuid}/{start}` (GET form, POST correction of a time)
 - `/now` (second screen: active and next tasks; POST start, stop, done)
 - `/connect` (QR code that opens the second screen on a phone)
 - `/manifest.webmanifest`, `/sw.js`, `/icon-*.png`, `/apple-touch-icon.png` (installable app, without login)

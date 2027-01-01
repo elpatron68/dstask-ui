@@ -3,6 +3,8 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os/exec"
 	"strings"
 	"testing"
@@ -180,5 +182,151 @@ func gitIn(t *testing.T, repo string, args ...string) {
 	t.Helper()
 	if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
 		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+}
+
+func TestDstask_CorrectTime(t *testing.T) {
+	s, _, run := newDstaskTestServer(t, t.TempDir())
+	s.cfg.TimeWarnHours = 10
+	h := s.Handler()
+	day := time.Date(time.Now().Year()-1, 3, 10, 9, 0, 30, 0, time.Local)
+	at := func(d time.Duration, args ...string) {
+		t.Helper()
+		t.Setenv("GIT_AUTHOR_DATE", day.Add(d).Format(time.RFC3339))
+		run(args...)
+	}
+	at(0, "add", "Forgotten")
+	at(0, "1", "start")
+	at(time.Hour, "1", "stop")
+	at(2*time.Hour, "1", "start")
+	at(26*time.Hour, "1", "stop")
+	t.Setenv("GIT_AUTHOR_DATE", "")
+
+	period := "/time?range=custom&from=" + day.Format("2006-01-02") + "&to=" + day.AddDate(0, 0, 3).Format("2006-01-02")
+	page := func(path string) string { t.Helper(); return getAsAdmin(h, path).Body.String() }
+	phases, err := s.runner.Phases("admin")
+	if err != nil || len(phases) != 2 {
+		t.Fatalf("%v %v", phases, err)
+	}
+	address := newTimePart(phases[1], time.Now()).EditURL()
+	send := func(path string, form url.Values) (location, flash string) {
+		t.Helper()
+		form.Set("return_to", period)
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		req.SetBasicAuth("admin", "admin")
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		for _, c := range rr.Result().Cookies() {
+			if c.Name == "flash" {
+				flash, _ = url.QueryUnescape(c.Value)
+			}
+		}
+		return rr.Header().Get("Location"), flash
+	}
+	hour := func(d time.Duration) string { return day.Add(d).Format(inputTime) }
+	check := func(step, total string, long bool) {
+		t.Helper()
+		body := page(period)
+		if !strings.Contains(body, "Total: "+total+"<") || strings.Contains(body, "Please check these times") != long {
+			_, got, _ := strings.Cut(body, "Total: ")
+			got, _, _ = strings.Cut(got, "<")
+			t.Errorf("%s: total %q, want %q, long %v", step, got, total, long)
+		}
+	}
+	check("recorded", "25 h", true)
+	if body := page(address); !strings.Contains(body, `value="`+hour(26*time.Hour)+`"`) || !strings.Contains(body, "Forgotten") {
+		t.Error("form without the recorded time")
+	}
+
+	for name, form := range map[string]url.Values{
+		"end must be after the start": {"start": {hour(5 * time.Hour)}, "end": {hour(4 * time.Hour)}},
+		"overlaps":                    {"start": {hour(30 * time.Minute)}, "end": {hour(4 * time.Hour)}},
+		"in the future":               {"start": {hour(2 * time.Hour)}, "end": {time.Now().Add(48 * time.Hour).Format(inputTime)}},
+		"valid end":                   {"start": {hour(2 * time.Hour)}, "end": {"x"}},
+	} {
+		location, flash := send(address, form)
+		if !strings.HasPrefix(flash, "error|The time could not be corrected: ") || !strings.Contains(flash, name) || !strings.HasPrefix(location, address+"?draft=") {
+			t.Errorf("%s: %q %s", name, flash, location)
+		} else if name != "valid end" && !strings.Contains(page(location), `value="`+form.Get("end")+`"`) {
+			t.Errorf("%s: input lost", name)
+		}
+	}
+	check("after errors", "25 h", true)
+
+	// Saving without a change confirms the time
+	if location, flash := send(address, url.Values{"start": {hour(2 * time.Hour)}, "end": {hour(26 * time.Hour)}}); location != period || flash != "success|Time corrected: Forgotten" {
+		t.Errorf("confirm: %q %q", location, flash)
+	}
+	check("confirmed", "25 h", false)
+	send(address, url.Values{"start": {hour(2 * time.Hour)}, "end": {hour(5 * time.Hour)}})
+	check("corrected", "4 h", false)
+	if err := s.runner.Undo("admin", 1, ""); err != nil {
+		t.Fatal(err)
+	}
+	check("correction undone", "25 h", false)
+	send(address, url.Values{"action": {"exclude"}})
+	check("excluded", "1 h", false)
+	if lines := strings.Split(strings.TrimSpace(page(period+"&format=csv")), "\n"); len(lines) != 2 {
+		t.Errorf("CSV with excluded time: %q", lines)
+	}
+	if !strings.Contains(page("/tasks/1/edit"), "not counted") {
+		t.Error("the page of the task does not show the excluded time")
+	}
+	send(address, url.Values{"action": {"restore"}})
+	check("restored", "25 h", true)
+
+	if rr := getAsAdmin(h, "/time/11111111-1111-4111-8111-111111111111/1"); rr.Header().Get("Location") != "/time" {
+		t.Errorf("unknown time: %d", rr.Code)
+	}
+	// The start of a running task can be corrected; it stays marked until it is stopped
+	t.Setenv("GIT_AUTHOR_DATE", time.Now().Add(-12*time.Hour).Format(time.RFC3339))
+	run("1", "start")
+	t.Setenv("GIT_AUTHOR_DATE", "")
+	if body := page("/active?html=1"); !strings.Contains(body, `class="running long"`) {
+		t.Error("a long running task is not marked")
+	}
+	phases, _ = s.runner.Phases("admin")
+	running := newTimePart(phases[2], time.Now())
+	if _, flash := send(running.EditURL(), url.Values{"action": {"exclude"}}); !strings.Contains(flash, "still active") {
+		t.Errorf("running task excluded: %q", flash)
+	}
+	send(running.EditURL(), url.Values{"start": {time.Now().Add(-2 * time.Hour).Format(inputTime)}})
+	if body := page("/active?html=1"); strings.Contains(body, `class="running long"`) || !strings.Contains(body, "active for 2 h") {
+		t.Error("corrected start of a running task")
+	}
+}
+
+// Two computers correct the same time before they sync.
+func TestDstask_CorrectionsMerge(t *testing.T) {
+	s, _, run := newDstaskTestServer(t, t.TempDir())
+	repo, err := s.runner.RepoDirForUser("admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().Add(-5 * time.Hour).Truncate(time.Second)
+	t.Setenv("GIT_AUTHOR_DATE", start.Format(time.RFC3339))
+	run("add", "Task")
+	run("1", "start")
+	t.Setenv("GIT_AUTHOR_DATE", start.Add(4*time.Hour).Format(time.RFC3339))
+	run("1", "stop")
+	t.Setenv("GIT_AUTHOR_DATE", "")
+	phases, _ := s.runner.Phases("admin")
+	correct := func(hours int, made time.Time) {
+		t.Helper()
+		c := dstask.Correction{Task: phases[0].UUID, Began: phases[0].Began, Start: start, End: start.Add(time.Duration(hours) * time.Hour), Made: made}
+		if _, err := s.runner.ChangeTaskFiles("admin", "correct", func(f *dstask.TaskFiles) error { return f.AddCorrection(c) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitIn(t, repo, "branch", "-M", "here")
+	gitIn(t, repo, "branch", "other")
+	correct(1, time.Now())
+	gitIn(t, repo, "checkout", "-q", "other")
+	correct(2, time.Now().Add(-time.Minute))
+	gitIn(t, repo, "checkout", "-q", "here")
+	gitIn(t, repo, "merge", "-q", "--no-edit", "other")
+	if phases, _ = s.runner.Phases("admin"); len(phases) != 1 || phases[0].End.Sub(phases[0].Start) != time.Hour {
+		t.Errorf("the newest correction does not count: %+v", phases)
 	}
 }
