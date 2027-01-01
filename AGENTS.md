@@ -41,6 +41,7 @@ known vulnerabilities concern the app.
 | `internal/version/`, `internal/server/updatecheck.go` | Version of the app, daily check for a new release |
 | `internal/server/links.go` | Links from tasks, tags and projects to the edit page and filtered lists |
 | `internal/server/taskmusic.go` | Station of a task: saving from the forms, player tokens |
+| `internal/server/status.go` | `/status` for monitoring. Needs no login: never add names, addresses, messages or versions |
 | `internal/server/autosync.go` | Background sync after changes, reports failures once |
 | `internal/server/now.go`, `connect.go`, `login.go` | Second screen for phones, QR code, login and logout (browsers get the login page, scripts Basic Auth) |
 | `internal/server/pwa.go` | Manifest, icons and service worker of the second screen; files served without login |

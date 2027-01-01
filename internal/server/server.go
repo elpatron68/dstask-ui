@@ -43,6 +43,9 @@ type Server struct {
 	drafts  draftStore
 	// ListenAddr is the address that the app listens on
 	ListenAddr string
+	// Users are the users whose tasks /status checks
+	Users  []string
+	status statusCache
 	// Installed tells that this program was set up with "service install"
 	Installed bool
 }
@@ -817,6 +820,7 @@ func (s *Server) routes() {
 		}
 		http.Redirect(w, r, localURL(r, ret, "/"), http.StatusSeeOther)
 	})
+	s.mux.HandleFunc("/status", s.handleStatus)
 	s.mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = w.Write([]byte("ok"))
@@ -2508,12 +2512,12 @@ func (s *Server) page(r *http.Request) *template.Template {
 }
 
 func (s *Server) Handler() http.Handler {
-	// Everything except /healthz, /login and publicFiles requires authentication
+	// Everything except /healthz, /status, /login and publicFiles requires authentication
 	protected := http.NewServeMux()
 	protected.HandleFunc("/", s.mux.ServeHTTP)
 
 	return securityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/healthz" {
+		if r.URL.Path == "/healthz" || r.URL.Path == "/status" {
 			s.mux.ServeHTTP(w, r)
 			return
 		}
