@@ -172,7 +172,7 @@ The scripts can also set environment variables of the app. **A password in a scr
 The computer must be on. If it cannot be reached, the installed app says so and reconnects by itself.
 
 ## Sources: issues and tasks of other apps
-"More" → "Sources" imports open issues from **GitHub**, **GitLab** and **Gitea, Forgejo or Codeberg**, and tasks from **Google Tasks** and **CalDAV** servers such as **OpenTodo** or **Nextcloud Tasks**. By default, only issues assigned to you are imported; you can also select repositories to import all of their issues. The app checks them every 15 minutes and after you complete a task.
+"More" → "Sources" imports open issues from **GitHub**, **GitLab** and **Gitea, Forgejo or Codeberg**, and tasks from **Google Tasks** and **CalDAV** servers such as **OpenTodo** or **Nextcloud Tasks**. By default, only issues assigned to you are imported; you can also select repositories to import all of their issues. The app checks them every 15 minutes and after you complete a task. If a server cannot be reached, it tries again after a minute.
 
 1. Create an access token. The page "Sources" links to the right place:
    - GitHub: the link opens a form with the permission already filled in. A fine-grained token needs "Issues: Read and write" for your repositories; it only covers repositories of one owner. A classic token needs the scope `repo`, or `public_repo` for public repositories only.

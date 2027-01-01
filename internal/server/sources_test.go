@@ -1,14 +1,18 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -469,5 +473,66 @@ func TestDstask_SourcesOnTwoComputers(t *testing.T) {
 	}
 	if out, _ := exec.Command("git", "-C", c.repo, "status", "--porcelain").Output(); len(out) > 0 {
 		t.Errorf("not clean: %s", out)
+	}
+}
+
+// After a restart of the computer, the app may be faster than the network.
+func TestDstask_SourcesRetry(t *testing.T) {
+	s, post, _ := newDstaskTestServer(t, t.TempDir())
+	s.UseDataDir(t.TempDir())
+	forge := newFakeForge(t)
+	forge.addSource(t, s, post)
+	s.takeSourceFailure("admin")
+
+	address, handler := forge.Listener.Addr().String(), forge.Config.Handler
+	forge.Close()
+	var waits []time.Duration
+	s.syncAllSources(func(d time.Duration) {
+		waits = append(waits, d)
+		if len(waits) > 1 {
+			return
+		}
+		if !strings.Contains(s.sources.failures["admin"], "failed") {
+			t.Error("the first attempt did not fail")
+		}
+		l, err := net.Listen("tcp", address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again := &http.Server{Handler: handler}
+		go func() { _ = again.Serve(l) }()
+		t.Cleanup(func() { _ = again.Close() })
+	})
+	if !slices.Equal(waits, []time.Duration{time.Minute, 14 * time.Minute}) {
+		t.Errorf("waits: %v", waits)
+	}
+	if message := s.takeSourceFailure("admin"); message != "" {
+		t.Errorf("failure shown although it works again: %s", message)
+	}
+	waits = nil
+	s.syncAllSources(func(d time.Duration) { waits = append(waits, d) })
+	if !slices.Equal(waits, []time.Duration{15 * time.Minute}) {
+		t.Errorf("waits without a failure: %v", waits)
+	}
+}
+
+func TestIsUnreachable(t *testing.T) {
+	client := &http.Client{Timeout: 5 * time.Second}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = l.Close()
+	if _, err := client.Get("http://" + l.Addr().String()); !isUnreachable(err) {
+		t.Errorf("refused connection: %v", err)
+	}
+	dns := &url.Error{Op: "Get", URL: "https://example.com", Err: &net.OpError{Op: "dial", Err: &net.DNSError{Err: "no such host"}}}
+	if !isUnreachable(fmt.Errorf("sync: %w", dns)) {
+		t.Error("unknown host")
+	}
+	for _, err := range []error{nil, errors.New("401 Unauthorized"), context.DeadlineExceeded} {
+		if isUnreachable(err) {
+			t.Errorf("%v counts as unreachable", err)
+		}
 	}
 }

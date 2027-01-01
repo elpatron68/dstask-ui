@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"net"
 	"net/http"
 	"net/url"
 	"slices"
@@ -22,6 +23,9 @@ import (
 const (
 	sourceInterval = 15 * time.Minute
 	sourceTimeout  = 3 * time.Minute
+	// sourceRetry is the time until the second attempt if a server cannot be
+	// reached. After a restart of the computer, the app may be faster than the network.
+	sourceRetry = time.Minute
 )
 
 // sourceSync syncs tasks with other services, see package source.
@@ -53,15 +57,41 @@ func (s *Server) UseDataDir(dir string) {
 // RunSources syncs the sources of all users regularly. It does not return.
 func (s *Server) RunSources() {
 	for {
-		users, err := s.sources.store.Users()
-		if err != nil {
-			applog.Warnf("reading the sources failed: %v", err)
-		}
-		for _, username := range users {
-			s.syncSources(username, false)
-		}
-		time.Sleep(sourceInterval)
+		s.syncAllSources(time.Sleep)
 	}
+}
+
+// syncAllSources syncs the sources of all users, tries those again that could
+// not be reached, and waits until the next sync is due.
+func (s *Server) syncAllSources(wait func(time.Duration)) {
+	users, err := s.sources.store.Users()
+	if err != nil {
+		applog.Warnf("reading the sources failed: %v", err)
+	}
+	unreachable := map[string][]string{} // source IDs by user
+	for _, username := range users {
+		if ids := s.syncSources(username, false); len(ids) > 0 {
+			unreachable[username] = ids
+		}
+	}
+	if len(unreachable) == 0 {
+		wait(sourceInterval)
+		return
+	}
+	wait(sourceRetry)
+	for username, ids := range unreachable {
+		for _, id := range ids {
+			_, _ = s.syncSource(username, id)
+		}
+	}
+	wait(sourceInterval - sourceRetry)
+}
+
+// isUnreachable reports whether there was no connection to the server at all.
+func isUnreachable(err error) bool {
+	var dns *net.DNSError
+	var op *net.OpError
+	return errors.As(err, &dns) || errors.As(err, &op) && op.Op == "dial"
 }
 
 // lock keeps two syncs of a user from running at the same time.
@@ -86,11 +116,11 @@ func (s *Server) syncer(username string, c source.Config) *source.Syncer {
 
 // syncSources syncs the active sources of a user. After changes of tasks, only
 // sources that have to be told about them are synced.
-func (s *Server) syncSources(username string, onlyChanged bool) {
+func (s *Server) syncSources(username string, onlyChanged bool) (unreachable []string) {
 	configs, err := s.sources.store.Sources(username)
 	if err != nil {
 		applog.Warnf("reading the sources of %s failed: %v", username, err)
-		return
+		return nil
 	}
 	for _, c := range configs {
 		if !c.Confirmed || c.Paused {
@@ -104,8 +134,11 @@ func (s *Server) syncSources(username string, onlyChanged bool) {
 				continue
 			}
 		}
-		_, _ = s.syncSource(username, c.ID)
+		if _, err := s.syncSource(username, c.ID); isUnreachable(err) {
+			unreachable = append(unreachable, c.ID)
+		}
 	}
+	return unreachable
 }
 
 // syncSource syncs one source and remembers the result.
@@ -140,10 +173,14 @@ func (s *Server) syncSource(username, id string) (string, error) {
 	defer y.mu.Unlock()
 	key := username + "\x00" + id
 	status := sourceStatus{When: time.Now(), Result: text}
+	failure := "Sync with " + c.Name() + " failed: "
+	if err == nil && strings.HasPrefix(y.failures[username], failure) {
+		delete(y.failures, username) // it works again before the user has seen it
+	}
 	if err != nil {
 		status.Error = truncate(err.Error(), 500)
 		if y.statuses[key].Error == "" { // report it once, until it works again
-			y.failures[username] = "Sync with " + c.Name() + " failed: " + status.Error
+			y.failures[username] = failure + status.Error
 		}
 	}
 	y.statuses[key] = status
