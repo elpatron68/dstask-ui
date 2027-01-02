@@ -3,7 +3,6 @@ package server
 import (
 	"bufio"
 	"crypto/rand"
-	"errors"
 	"fmt"
 	"html/template"
 	"io"
@@ -128,6 +127,8 @@ a.pill,a.filter,a.task{color:inherit;text-decoration:none}
 a.pill{color:var(--greyfg)}
 a.pill:hover,a.filter:hover,a.task:hover{text-decoration:underline}
 .flash{margin:10px 0;padding:8px 12px;border:1px solid var(--border);border-left-width:4px;border-radius:4px;background:var(--subtle);white-space:pre-wrap}
+.flash .offer{white-space:nowrap;margin-left:12px}
+.flash .offer form{display:inline;margin:0 8px 0 0}
 .flash.success{background:var(--green);border-color:var(--greenline);color:var(--greenfg)}
 .flash.error{background:var(--red);border-color:var(--redline);color:var(--redfg)}
 .flash.warning{background:var(--yellow);border-color:var(--yellowline);color:var(--yellowfg)}
@@ -572,7 +573,7 @@ function dstaskFlash(){
   </form>
 </nav>
 {{ if .Flash }}<div class="flash {{.Flash.Type}}" role="status">{{ with .Flash.MusicToken }}<span hidden>{{.}}
-</span>{{ end }}{{.Flash.Message}}</div>{{ end }}
+</span>{{ end }}{{.Flash.Message}}{{ with .Flash.Task }}<span class="offer"><form method="post" action="/tasks/{{.}}/start"><button type="submit" title="Mark task as active">Start</button></form> <a href="/tasks/{{.}}/edit">Open</a></span>{{ end }}</div>{{ end }}
 {{ template "content" . }}
 {{ if .ShowCmdLog }}
 <div class="cmdlog">
@@ -1627,7 +1628,8 @@ func (s *Server) routes() {
     </select>
   </div>
   {{template "musicFields" .}}
-  <div style="margin-top:8px;"><button type="submit">Create</button></div>
+  <div style="margin-top:8px;"><button type="submit">Create</button>
+    <button type="submit" name="start" value="1" title="Create the task and mark it as active">Create and start</button></div>
  </form>
         `)
 		uname, _ := auth.UsernameFromRequest(r)
@@ -1731,29 +1733,7 @@ func (s *Server) routes() {
 				return
 			}
 		}
-		if id != "" {
-			var err error
-			if strings.TrimSpace(r.FormValue("music_url")) != "" {
-				if uuid := s.taskUUID(username, id); uuid != "" {
-					err = s.saveTaskMusic(username, uuid, r.Form)
-				} else {
-					err = errors.New("the new task was not found")
-				}
-			}
-			if err != nil {
-				applog.Warnf("failed to save music for task %s: %v", id, err)
-				s.setFlash(w, "warning", "Task created, but the music station could not be saved")
-				http.Redirect(w, r, "/open?html=1", http.StatusSeeOther)
-				return
-			}
-		}
-		if err != nil {
-			// dstask saves the task before it commits, so the task exists
-			s.setFlash(w, "warning", "Task created, but the change could not be recorded: "+err.Error())
-			http.Redirect(w, r, "/open?html=1", http.StatusSeeOther)
-			return
-		}
-		s.setFlash(w, "success", withTitle("Task created", summary))
+		s.taskCreated(w, r, username, id, summary, err)
 		s.autoSync(username)
 		http.Redirect(w, r, "/open?html=1", http.StatusSeeOther)
 	})
@@ -2447,10 +2427,14 @@ func (s *Server) footerData(r *http.Request, username string) (show bool, entrie
 }
 
 // flash support
-type flash struct{ Type, Text string }
+// flash is a message that the next page shows once. Task is the number of a new
+// task that the message offers to start or open, or "".
+type flash struct{ Type, Text, Task string }
 
 const maxFlashCookieLen = 3500
 
+// setFlash stores a message for the next page. typ may end with "#" and the
+// number of a new task, see flash.
 func (s *Server) setFlash(w http.ResponseWriter, typ, text string) {
 	if typ == "" {
 		typ = "info"
@@ -2500,7 +2484,10 @@ func (s *Server) getFlash(r *http.Request) *flash {
 	parts := strings.SplitN(val, "|", 2)
 	f := &flash{}
 	if len(parts) == 2 {
-		f.Type = parts[0]
+		f.Type, f.Task, _ = strings.Cut(parts[0], "#")
+		if strings.Trim(f.Task, "0123456789") != "" {
+			f.Task = ""
+		}
 		f.Text = parts[1]
 	} else {
 		f.Type = "info"

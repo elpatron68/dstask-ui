@@ -39,7 +39,7 @@ const helpPage = `<div class="help">
 
 <h3 id="tasks">Tasks</h3>
 <ul>
-  <li><strong>+ New task</strong> creates a task. Click the summary of a task in a list to open and change it.</li>
+  <li><strong>+ New task</strong> creates a task, and <strong>Create and start</strong> also marks it as active. You can also start or open a new task from the message that appears after creating it. Click the summary of a task in a list to open and change it.</li>
   <li><strong>start</strong> marks a task as active, <strong>stop</strong> pauses it, and <strong>done</strong> completes it. The menu <strong>…</strong> next to them adds notes, opens links, and removes the task.</li>
   <li>The priorities reach from <code>P0</code> (critical) to <code>P3</code> (low). New tasks get <code>P2</code>.</li>
   <li>"Due" accepts a date or words, for example {{range $i, $d := .Due}}{{if $i}}, {{end}}<code>{{$d}}</code>{{end}}.</li>

@@ -42,6 +42,29 @@ func TestFlashRoundTrip(t *testing.T) {
 	}
 }
 
+func TestFlashOffersNewTask(t *testing.T) {
+	s := newTestServer(t)
+	for value, offered := range map[string]bool{"success#12": true, "success": false, "success#12/remove": false, "success#": false} {
+		rr := httptest.NewRecorder()
+		s.setFlash(rr, value, "Task created: <b>x</b>")
+		req := httptest.NewRequest(http.MethodGet, "/help", nil)
+		req.SetBasicAuth("admin", "admin")
+		req.AddCookie(rr.Result().Cookies()[0])
+		page := httptest.NewRecorder()
+		s.Handler().ServeHTTP(page, req)
+		body := page.Body.String()
+		if !strings.Contains(body, `<div class="flash success" role="status">Task created: &lt;b&gt;x`) {
+			t.Errorf("%s: message missing", value)
+		}
+		if got := strings.Contains(body, `action="/tasks/12/start"`) && strings.Contains(body, `href="/tasks/12/edit"`); got != offered {
+			t.Errorf("%s: offered %v, want %v", value, got, offered)
+		}
+		if strings.Contains(body, `class="offer"`) != offered {
+			t.Errorf("%s: unexpected buttons", value)
+		}
+	}
+}
+
 func TestFlashDefaultsToInfo(t *testing.T) {
 	if f, _ := flashRoundTrip(t, "", "hello"); f.Type != "info" || f.Text != "hello" {
 		t.Fatalf("got %q/%q", f.Type, f.Text)

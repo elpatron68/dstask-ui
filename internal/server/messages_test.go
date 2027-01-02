@@ -68,7 +68,7 @@ func TestDstask_ActionMessages(t *testing.T) {
 		form url.Values
 		want string
 	}{
-		{"/tasks", url.Values{"summary": {"Buy <b>milk</b>"}}, "success|Task created: Buy <b>milk</b>"},
+		{"/tasks", url.Values{"summary": {"Buy <b>milk</b>"}}, "success#2|Task created: Buy <b>milk</b>"},
 		{"/tasks/2/start", nil, "success|Task started: Buy <b>milk</b>"},
 		{"/tasks/2/stop", nil, "success|Task paused: Buy <b>milk</b>"},
 		{"/tasks/2/note", url.Values{"note": {"n"}}, "success|Note added: Buy <b>milk</b>"},
@@ -76,6 +76,7 @@ func TestDstask_ActionMessages(t *testing.T) {
 		{"/tasks/2/edit", url.Values{"summary": {"Buy bread"}}, "success|Task updated: Buy bread"},
 		{"/tasks/submit", url.Values{"id": {"2"}, "action": {"done"}}, "success|Task completed: Buy bread"},
 		{"/tasks/1/remove", nil, "success|Task removed: First"},
+		{"/tasks", url.Values{"summary": {"Call Anna"}, "start": {"1"}}, "success|Task created and started: Call Anna"},
 		{"/tasks/99/start", nil, "error|The task could not be started: "},
 		{"/context", url.Values{"value": {"+work"}}, "success|Context set: +work"},
 		{"/templates", url.Values{"summary": {"Weekly"}}, "success|Template created: Weekly"},

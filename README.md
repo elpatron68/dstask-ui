@@ -100,7 +100,7 @@ The app runs as your user and not as a service of the whole system, because it n
 - **Task lists**: next, open, active, paused, resolved and unorganised tasks, with sortable columns, priorities, tags and highlighted overdue tasks
 - **Actions**: start, stop, complete (also with a closing note), add notes and remove, for one or several tasks at once
 - **Batch edit**: add and remove tags, and set project, priority and due date of all selected tasks
-- **Create and edit**: summary, project, tags, priority, due date and notes (Markdown)
+- **Create and edit**: summary, project, tags, priority, due date and notes (Markdown). A new task can be started at once, without searching for it in the list
 - **Filters**: by tag (`+tag`, `-tag`, `+team:*`, `-*` for untagged), project, one or more priorities, due date (overdue, this/next week or month, range, no due date) and text. dstask evaluates them, so they behave as on the command line and are combined with the active context. You can also select a tag from a menu. The list shows the matches while you type. With [sources](#sources-issues-and-tasks-of-other-apps), you can also filter by source. Click a tag or project in a list to filter by it
 - **Context**: show, set and clear it; an active context is shown above the lists
 - **Templates**: create, edit and delete templates, and create tasks from them
