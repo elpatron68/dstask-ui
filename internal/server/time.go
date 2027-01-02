@@ -195,9 +195,9 @@ const timePage = `<h2>Time</h2>
 {{if .Tasks}}<p><strong>Total: {{duration .Total}}</strong> · <a href="{{.CSV}}" download>Download as CSV</a></p>
 <h3>Tasks</h3>
 <table border="1" cellpadding="4" cellspacing="0">
-  <thead><tr><th>Task</th><th>Project</th><th style="width:110px;">Time</th></tr></thead>
+  <thead><tr><th>Task</th><th class="wide">Project</th><th style="width:110px;">Time</th></tr></thead>
   <tbody>{{range .Tasks}}<tr><td style="overflow-wrap:anywhere;">{{summaryHTML .ID .Name}}{{if .Running}} <span class="badge status active">active</span>{{end}}
-    <details><summary><small>{{len .Phases}} {{if eq (len .Phases) 1}}time{{else}}times{{end}}</small></summary>{{template "phases" .Phases}}</details></td><td>{{.Project}}</td><td>{{duration .Total}}</td></tr>
+    <details><summary><small>{{len .Phases}} {{if eq (len .Phases) 1}}time{{else}}times{{end}}</small></summary>{{template "phases" .Phases}}</details></td><td class="wide">{{.Project}}</td><td>{{duration .Total}}</td></tr>
   {{end}}</tbody>
 </table>
 <h3>Projects</h3>

@@ -39,6 +39,7 @@ known vulnerabilities concern the app.
 | `internal/server/drafts.go` | Input of task and template forms after an error, in memory only |
 | `internal/service/`, `cmd/dstask-web/service.go` | `dstask-web service`: automatic start with systemd, launchd and the Task Scheduler. Tests must only record the commands: never register anything on the computer of the user |
 | `internal/version/`, `internal/server/updatecheck.go` | Version of the app, daily check for a new release |
+| `internal/server/phone.go` | CSS for phones and touch screens. Classes: `wide` is hidden on phones, `phone` is only shown there |
 | `internal/server/links.go` | Links from tasks, tags and projects to the edit page and filtered lists |
 | `internal/server/taskmusic.go` | Station of a task: saving from the forms, player tokens |
 | `internal/server/status.go` | `/status` for monitoring. Needs no login: never add names, addresses, messages or versions |

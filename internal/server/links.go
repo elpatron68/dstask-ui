@@ -63,6 +63,12 @@ func listURL(operator string) string {
 	return "/open?" + url.Values{"html": {"1"}, "q": {operator}}.Encode()
 }
 
+// navPhone reports whether the active page is in the "More" menu only on phones.
+func navPhone(page any) bool {
+	active, _ := page.(string)
+	return slices.Contains([]string{"paused", "resolved", "tags", "projects"}, active)
+}
+
 // navMore returns the label of the active page if it is in the "More" menu of
 // the navigation. Some pages do not set an active page.
 func navMore(page any) string {

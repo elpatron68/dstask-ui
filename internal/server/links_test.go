@@ -82,7 +82,8 @@ func TestDstask_ListLinksAndContext(t *testing.T) {
 	if body := getAsAdmin(h, "/unorganised?html=1").Body.String(); strings.Contains(body, `class="context"`) {
 		t.Error("unorganised list ignores the context and must not show it")
 	}
-	if body := getAsAdmin(h, "/tags").Body.String(); !strings.Contains(body, `class="active">Tags`) || strings.Contains(body, `class="active">Home`) {
+	if body := getAsAdmin(h, "/tags").Body.String(); !strings.Contains(body, `class="wide active">Tags`) || !strings.Contains(body, `class="phone active">Tags`) ||
+		!strings.Contains(body, `<summary class="active-phone">More`) || strings.Contains(body, `class="active">Home`) {
 		t.Error("wrong navigation entry highlighted")
 	}
 }
