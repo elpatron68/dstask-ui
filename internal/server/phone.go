@@ -26,9 +26,12 @@ const phoneCSS = `@media (max-width:760px),(pointer:coarse){
   body{margin:10px}
   h2{margin:12px 0}
   pre{overflow-x:auto}
-  nav{gap:4px 2px}
-  nav a,nav .menu summary{padding:11px 8px}
-  nav a.new,nav .undo{flex:1;text-align:center}
+  nav{align-items:stretch;gap:8px 2px}
+  nav > a,nav > details{flex:1 1 auto;text-align:center}
+  nav > a,nav .menu summary,nav .undo{padding:11px 8px;line-height:20px;white-space:nowrap}
+  nav > a.new{flex:3 0 60%;box-sizing:border-box;margin-right:6px;padding:10px 8px} /* always starts the second row */
+  nav > form{flex:1 0 auto}
+  nav .undo{width:100%}
   nav .menu summary.active-phone{background:var(--accent);color:#fff}
   nav .menu .items{left:auto;right:0;max-height:70vh;overflow:auto}
   td.text{overflow-wrap:anywhere}
@@ -38,11 +41,11 @@ const phoneCSS = `@media (max-width:760px),(pointer:coarse){
   details.music > div{margin-left:0}
   .batch-edit:not([hidden]){flex-direction:column;align-items:stretch}
   .batch-edit input,.batch-edit select{width:100%}
-  #filterForm input[name="q"]{width:calc(100% - 100px) !important}
-  #filterForm > button.phone{width:92px;padding:6px 0}
+  #filterForm{display:flex;flex-wrap:wrap;gap:8px}
+  #filterForm input[name="q"]{flex:1 1 0;min-width:0}
   #filterForm > button[aria-expanded="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
   #filterForm .filters{display:none}
-  #filterForm.open .filters{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:8px}
+  #filterForm.open .filters{display:flex;flex:1 0 100%;flex-wrap:wrap;align-items:center;gap:4px 8px}
   #filterForm .filters > *{margin-left:0 !important}
   table.tasks,table.tasks td,table.tasks th{font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Helvetica,Arial,sans-serif}
   table.tasks,table.tasks tbody{display:block;border:none}
@@ -55,7 +58,7 @@ const phoneCSS = `@media (max-width:760px),(pointer:coarse){
   table.tasks td{order:2;font-size:14px}
   table.tasks td.sel{order:0;padding:8px 2px}
   table.tasks td.sum{order:1;flex:1 0 calc(100% - 44px);box-sizing:border-box;font-size:16px}
-  table.tasks td.act{order:3;flex:1 0 100%}
+  table.tasks td.act{order:3;flex:1 0 100%;box-sizing:border-box}
   table.tasks td.info,table.tasks td.st-active,table.tasks td.st-paused{display:block}
   table.tasks td:empty{display:none}
   table.tasks .pill{padding:4px 10px;margin:2px 4px 2px 0}
@@ -63,5 +66,8 @@ const phoneCSS = `@media (max-width:760px),(pointer:coarse){
   .actions > form{flex:1}
   .actions > form > button{width:100%}
   .hovercard .card{position:fixed;top:auto;left:10px;right:10px;bottom:10px;width:auto;max-width:none}
+}
+@media (max-width:355px){
+  nav > a,nav .menu summary{padding:11px 4px}
 }
 `

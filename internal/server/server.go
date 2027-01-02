@@ -553,7 +553,7 @@ function dstaskFlash(){
   <a href="/resolved?html=1" class="wide {{if eq .Active "resolved"}}active{{end}}">Resolved</a>
   <a href="/tags" class="wide {{if eq .Active "tags"}}active{{end}}">Tags</a>
   <a href="/projects" class="wide {{if eq .Active "projects"}}active{{end}}">Projects</a>
-  <details class="menu"><summary class="{{if navMore .Active}}active{{else if navPhone .Active}}active-phone{{end}}">{{with navMore .Active}}{{.}}{{else}}More{{end}} ▾</summary><div class="items">
+  <details class="menu"><summary class="{{if navMore .Active}}active{{else if navPhone .Active}}active-phone{{end}}">{{with navMore .Active}}<span class="wide">{{.}}</span><span class="phone">More</span>{{else}}More{{end}} ▾</summary><div class="items">
     <a href="/paused?html=1" class="phone {{if eq .Active "paused"}}active{{end}}">Paused</a>
     <a href="/resolved?html=1" class="phone {{if eq .Active "resolved"}}active{{end}}">Resolved</a>
     <a href="/tags" class="phone {{if eq .Active "tags"}}active{{end}}">Tags</a>
