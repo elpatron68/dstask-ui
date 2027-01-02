@@ -148,6 +148,37 @@ func (s *Server) renderListHTML(w http.ResponseWriter, r *http.Request, title st
 	})
 }
 
+const defaultPageSize, maxPageSize = 50, 500
+
+// pageSize returns the number of tasks per page: from the address, otherwise
+// as selected in this browser (see setPageSize in the page).
+func pageSize(r *http.Request) int {
+	values := []string{r.URL.Query().Get("per_page")}
+	if c, err := r.Cookie("per_page"); err == nil {
+		values = append(values, c.Value)
+	}
+	for _, v := range values {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= maxPageSize {
+			return n
+		}
+	}
+	return defaultPageSize
+}
+
+// pageSizeOptions returns the sizes to select, including the current one.
+func pageSizeOptions(current int) []filterOption {
+	sizes := []int{25, defaultPageSize, 100, 200, maxPageSize}
+	if !slices.Contains(sizes, current) {
+		sizes = append(sizes, current)
+		slices.Sort(sizes)
+	}
+	var options []filterOption
+	for _, n := range sizes {
+		options = append(options, filterOption{Name: strconv.Itoa(n), Selected: n == current})
+	}
+	return options
+}
+
 // renderExportTable rendert Tasks aus `dstask export` als Tabelle.
 // `rows` erwartet bereits gefilterte/aufbereitete Zeilen.
 func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title string, rows []map[string]string, filterError string) {
@@ -279,6 +310,11 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
   form.addEventListener('input', function(){ stop(); timer = setTimeout(load, 250); });
   form.addEventListener('submit', stop);
 })();
+// This browser remembers the size. The form reloads the list with its filter, from the first page
+function setPageSize(size){
+  document.cookie = 'per_page=' + size + '; Max-Age=31536000; path=/; SameSite=Lax';
+  document.getElementById('filterForm').requestSubmit();
+}
 function askNote(form, label){
   var n = prompt(label);
   if (n === null) { return false; }
@@ -377,6 +413,9 @@ function batchFields(){
 {{if .Pagination}}
 <div style="margin-top:12px;padding:8px;border-top:1px solid var(--border);">
   <span>Showing {{.Pagination.CurrentPage}} of {{.Pagination.TotalPages}} pages ({{.Pagination.TotalRows}} total tasks)</span>
+  <label style="margin-left:8px;">Tasks per page:
+    <select id="pageSize" onchange="setPageSize(this.value)">{{range .PageSizes}}<option {{if .Selected}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+  </label>
   {{if .Pagination.HasPrev}}
     <a href="{{.Pagination.FirstURL}}" style="margin-left:8px;">« First</a>
     <a href="{{.Pagination.PrevURL}}" style="margin-left:4px;">‹ Prev</a>
@@ -392,15 +431,10 @@ function batchFields(){
 	q := r.URL.Query()
 	// Pagination
 	page := 1
-	perPage := 50
+	perPage := pageSize(r)
 	if p := q.Get("page"); p != "" {
 		if pp, err := strconv.Atoi(p); err == nil && pp > 0 {
 			page = pp
-		}
-	}
-	if pp := q.Get("per_page"); pp != "" {
-		if ppp, err := strconv.Atoi(pp); err == nil && ppp > 0 && ppp <= 500 {
-			perPage = ppp
 		}
 	}
 	totalRows := len(rows)
@@ -515,6 +549,7 @@ function batchFields(){
 		"FilterURL":  func(operator string) string { return filterURL(r, operator) },
 		"CSRFToken":  csrfToken,
 		"Pagination": pagination,
+		"PageSizes":  pageSizeOptions(perPage),
 		"Sort": map[string]string{
 			"ID": mk("id"), "Status": mk("status"), "Summary": mk("summary"), "Project": mk("project"), "Priority": mk("priority"), "Due": mk("due"), "Tags": mk("tags"),
 			"Created": mk("created"), "Resolved": mk("resolved"), "Age": mk("age"),

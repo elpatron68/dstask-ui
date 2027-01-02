@@ -44,6 +44,7 @@ const helpPage = `<div class="help">
   <li>The priorities reach from <code>P0</code> (critical) to <code>P3</code> (low). New tasks get <code>P2</code>.</li>
   <li>"Due" accepts a date or words, for example {{range $i, $d := .Due}}{{if $i}}, {{end}}<code>{{$d}}</code>{{end}}.</li>
   <li>Notes can contain Markdown. A task with an open checkbox such as <code>- [ ] call Anna</code> in its notes cannot be completed.</li>
+  <li>Long lists are divided into pages. Select below the list how many <strong>tasks per page</strong> this browser shows.</li>
   <li><a href="/unorganised?html=1">Unorganised</a> shows tasks without tags and project.</li>
 </ul>
 
