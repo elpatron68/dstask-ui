@@ -113,6 +113,7 @@ The app runs as your user and not as a service of the whole system, because it n
 - **[Second screen](#second-screen)**: active and next tasks on a phone or tablet, which can install it as an app
 - **[Sources](#sources-issues-and-tasks-of-other-apps)**: import issues from GitHub, GitLab, Gitea, Forgejo and Codeberg, and tasks from Google Tasks and CalDAV servers such as OpenTodo or Nextcloud. [Plugins](docs/plugins.md) connect further services
 - **Several users**, each with their own task repository if you [configure](#configuration) it
+- **Phones**: all pages adapt to small screens. Lists show a card for each task, "Filters" opens the menus next to the filter field, and "More" contains the remaining pages
 - **Help**: "More" → "Help" explains filters, batch actions and the other features in the app
 - **Starts by itself** when you log in, if you [install it](#start-automatically) as a service
 - **Update check**: the home page tells you when a new version is available, see [Configuration](#configuration)

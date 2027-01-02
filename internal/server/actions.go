@@ -67,11 +67,11 @@ func (s *Server) historyHandler(w http.ResponseWriter, r *http.Request) {
   {{range $i, $c := .Changes}}
     <tr>
       <td>{{$c.Time.Format "2006-01-02 15:04"}}</td>
-      <td>{{$c.Summary}}</td>
+      <td class="text">{{$c.Summary}}</td>
       <td>{{if $c.Undoable}}<form method="post" action="/undo"{{if $i}} onsubmit="return confirm('Undo the latest {{inc $i}} changes?');"{{end}}>
         <input type="hidden" name="steps" value="{{inc $i}}"/>
         <input type="hidden" name="head" value="{{$.Head}}"/>
-        <button type="submit">{{if $i}}Undo latest {{inc $i}} changes{{else}}Undo this change{{end}}</button>
+        <button type="submit">{{if $i}}Undo latest {{inc $i}}<span class="wide"> changes</span>{{else}}Undo<span class="wide"> this change</span>{{end}}</button>
       </form>{{else}}<span title="A sync merge or the first change cannot be undone">not possible</span>{{end}}</td>
     </tr>
   {{end}}

@@ -49,7 +49,7 @@ const helpPage = `<div class="help">
 </ul>
 
 <h3 id="filter">Filter</h3>
-<p>Type into the field above a list. The matches appear while you type.</p>
+<p>Type into the field above a list. The matches appear while you type. On a phone, <strong>Filters</strong> shows the menus for tags, priorities and due dates.</p>
 <table border="1" cellpadding="4" cellspacing="0">
   <thead><tr><th>Filter</th><th>Shows</th></tr></thead>
   <tbody>{{range .Filters}}

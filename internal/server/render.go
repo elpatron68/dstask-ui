@@ -214,11 +214,13 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
 <h2>{{.Title}}</h2>
 {{if .Context}}<div class="context">Context <strong>{{.Context}}</strong> is active, other tasks are hidden. <a href="/context">Change</a>
   <form method="post" action="/context"><button type="submit" name="clear" value="1">Clear</button></form></div>{{end}}
-<form method="get" id="filterForm" style="margin-bottom:8px">
+<form method="get" id="filterForm"{{if .FiltersOpen}} class="open"{{end}} style="margin-bottom:8px">
   <input type="hidden" name="html" value="1"/>
   {{with .SortKey}}<input type="hidden" name="sort" value="{{.}}"/>{{end}}
   {{with .SortDir}}<input type="hidden" name="dir" value="{{.}}"/>{{end}}
   <input name="q" value="{{.Q}}" autocomplete="off" aria-label="Filter" placeholder="+tag -tag +team:* project:foo text" title="+tag, -tag, +prefix* (tags starting with prefix), +* (any tag), -* (no tag), project:name, project:&quot;two words&quot;, -project:name, text" style="width:40%" />
+  <button type="button" class="phone" aria-expanded="{{.FiltersOpen}}" onclick="this.setAttribute('aria-expanded', this.form.classList.toggle('open'))">Filters</button>
+  <span class="filters">
   {{if .Tags}}<label style="margin-left:8px;">Tag:
     <select name="tag" style="margin-left:4px;max-width:200px;">
       <option value="">(all)</option>
@@ -245,6 +247,7 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
   <button type="submit" style="margin-left:8px;">Filter</button>
   <a href="?html=1" style="margin-left:8px;">Reset</a>
   <a href="/help#filter" style="margin-left:8px;" title="How to filter">Help</a>
+  </span>
 </form>
 <script>
 // Show only the date fields that the selected due filter uses
@@ -342,9 +345,9 @@ function batchFields(){
 {{define "results"}}<div id="results">
 {{if .FilterError}}<div role="alert" style="background:var(--red);border:1px solid var(--redline);color:var(--redfg);padding:8px;margin-bottom:8px;">{{.FilterError}}</div>
 {{else if not .Rows}}<p>No matching tasks.</p>{{end}}
-<table border="1" cellpadding="4" cellspacing="0">
+<table border="1" cellpadding="4" cellspacing="0" class="tasks">
   <thead><tr>
-    {{if not .Resolved}}<th style="width:28px;"><input type="checkbox" aria-label="Select all tasks on this page" title="Select all tasks on this page" onclick="selectAll(this.checked)"/></th>
+    {{if not .Resolved}}<th style="width:28px;" class="sel"><input type="checkbox" aria-label="Select all tasks on this page" title="Select all tasks on this page" onclick="selectAll(this.checked)"/></th>
     <th style="width:48px;" class="wide"><a href="{{.Sort.ID}}">ID</a></th>{{end}}
     <th style="width:80px;" class="wide"><a href="{{.Sort.Status}}">Status</a></th>
     <th><a href="{{.Sort.Summary}}">Summary</a></th>
@@ -359,19 +362,19 @@ function batchFields(){
   <tbody>
   {{range .Rows}}
     <tr>
-      {{if not $.Resolved}}<td><input type="checkbox" name="ids" value="{{.id}}" form="batchForm" aria-label="Select task {{.id}}"/></td>
+      {{if not $.Resolved}}<td class="sel"><input type="checkbox" name="ids" value="{{.id}}" form="batchForm" aria-label="Select task {{.id}}"/></td>
       <td class="wide">{{.id}}</td>{{end}}
-      <td class="wide"><span class="badge status {{.status}}">{{.status}}</span></td>
-      <td style="white-space:pre-wrap;overflow-wrap:anywhere;">{{summaryHTML .id .summary}}{{with .time}} <span class="running{{if .Long}} long{{end}}" title="{{if .Long}}Unusually long: did you forget to stop the task? {{end}}Active since {{.Since.Format "2006-01-02 15:04"}}, {{duration .Total}} in total">active for {{duration .Running}}</span>{{end}}{{with .station}} <button type="button" class="play-station" title="Play {{.Name}}" data-id="{{.ID}}" data-name="{{.Name}}" data-url="{{.URL}}" data-vol="{{.Volume}}" data-muted="{{.Muted}}">🎵</button>{{end}}{{if .hasNotes}} <span class="hovercard" style="white-space:normal;"><span class="label" title="Show notes">📝</span>
+      <td class="wide st-{{.status}}"><span class="badge status {{.status}}">{{.status}}</span></td>
+      <td class="sum" style="white-space:pre-wrap;overflow-wrap:anywhere;">{{summaryHTML .id .summary}}{{with .time}} <span class="running{{if .Long}} long{{end}}" title="{{if .Long}}Unusually long: did you forget to stop the task? {{end}}Active since {{.Since.Format "2006-01-02 15:04"}}, {{duration .Total}} in total">active for {{duration .Running}}</span>{{end}}{{with .station}} <button type="button" class="play-station" title="Play {{.Name}}" data-id="{{.ID}}" data-name="{{.Name}}" data-url="{{.URL}}" data-vol="{{.Volume}}" data-muted="{{.Muted}}">🎵</button>{{end}}{{if .hasNotes}} <span class="hovercard" style="white-space:normal;"><span class="label" title="Show notes">📝</span>
           <div class="card"><div class="notes-content">{{renderMarkdown .notes}}</div></div>
         </span>{{end}}</td>
-      <td class="wide">{{with .project}}<a class="filter" href="{{call $.FilterURL (projectOp .)}}" title="Filter by this project">{{.}}</a>{{end}}</td>
+      <td class="wide info">{{with .project}}<a class="filter" href="{{call $.FilterURL (projectOp .)}}" title="Filter by this project">{{.}}</a>{{end}}</td>
       <td><span class="badge prio {{.priority}}">{{.priority}}</span></td>
       <td class="due {{if .overdue}}overdue{{end}}">{{.due}}</td>
-      <td class="wide">{{if .tags}}{{range (split .tags ", ")}}<a class="pill" href="{{call $.FilterURL (print "+" .)}}" title="Filter by this tag">{{.}}</a>{{end}}{{end}}</td>
+      <td class="wide info">{{if .tags}}{{range (split .tags ", ")}}<a class="pill" href="{{call $.FilterURL (print "+" .)}}" title="Filter by this tag">{{.}}</a>{{end}}{{end}}</td>
       {{if $.Resolved}}<td>{{.resolved}}</td>{{end}}
       <td class="wide" title="Created {{.created}}">{{with .age}}{{.}} d{{end}}</td>
-      {{if not $.Resolved}}<td><div class="actions">
+      {{if not $.Resolved}}<td class="act"><div class="actions">
         {{if .canStop}}<form method="post" action="/tasks/{{.id}}/stop"><button type="submit" title="Pause the task">stop</button></form>
         {{else}}<form method="post" action="/tasks/{{.id}}/start"><button type="submit" {{if not .canStart}}disabled{{end}} title="Mark task as active">start</button></form>{{end}}
         <form method="post" action="/tasks/{{.id}}/done"><button type="submit" {{if not .canDone}}disabled{{end}} title="Mark task as completed">done</button></form>
@@ -411,7 +414,7 @@ function batchFields(){
   <button type="submit" style="margin-left:8px;">Apply</button>
 </form>{{end}}
 {{if .Pagination}}
-<div style="margin-top:12px;padding:8px;border-top:1px solid var(--border);">
+<div class="pages" style="margin-top:12px;padding:8px;border-top:1px solid var(--border);">
   <span>Showing {{.Pagination.CurrentPage}} of {{.Pagination.TotalPages}} pages ({{.Pagination.TotalRows}} total tasks)</span>
   <label style="margin-left:8px;">Tasks per page:
     <select id="pageSize" onchange="setPageSize(this.value)">{{range .PageSizes}}<option {{if .Selected}}selected{{end}}>{{.Name}}</option>{{end}}</select>
@@ -543,6 +546,7 @@ function batchFields(){
 	}
 	csrfToken := s.ensureCSRFToken(w, r)
 	data := map[string]any{"Title": title, "Rows": rowsAny, "Q": q.Get("q"), "Active": activeFromPath(r.URL.Path),
+		"FiltersOpen": len(q["priority"]) > 0 || q.Get("tag") != "" || q.Get("dueFilterType") != "" || q.Get("source") != "",
 		"Sources": sources, "SortKey": sortKey, "SortDir": sortDir,
 		"DueFilters": dueFilters, "DueFilterDate": q.Get("dueFilterDate"), "DueFilterTo": q.Get("dueFilterTo"),
 		"Priorities": priorityOptions, "FilterError": filterError, "Resolved": r.URL.Path == "/resolved",

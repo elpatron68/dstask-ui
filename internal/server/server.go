@@ -84,6 +84,7 @@ func NewServerWithConfig(userStore auth.UserStore, cfg *config.Config) *Server {
 		"projectOp":      projectOperator,
 		"listURL":        listURL,
 		"navMore":        navMore,
+		"navPhone":       navPhone,
 		"duration":       formatDuration,
 		"isLong":         s.isLong,
 		"updateInfo":     s.updateInfo,
@@ -176,12 +177,6 @@ details.music > div{margin:6px 0 0 16px}
 .menu .items button:hover,.menu .items a:hover{background:var(--subtle)}
 .menu .items .danger{color:var(--redfg)}
 th.act{width:150px}
-@media (max-width:760px){
-  .wide{display:none}
-  th.act{width:60px}
-  .actions{flex-direction:column;align-items:stretch;text-align:center}
-  input[name="q"]{width:100% !important;box-sizing:border-box;margin-bottom:6px}
-}
 .notes-content{padding:12px;background:var(--subtle);border-left:3px solid var(--accent);font-size:14px;line-height:1.6}
 .notes-content h1,.notes-content h2,.notes-content h3,.notes-content h4,.notes-content h5,.notes-content h6{margin-top:12px;margin-bottom:8px;font-weight:600}
 .notes-content h1{font-size:1.5em}
@@ -203,7 +198,8 @@ th.act{width:150px}
 .hovercard .label{cursor:help;padding:0 2px}
 .hovercard .card{display:none;position:absolute;top:1.2em;left:0;z-index:9999;background:var(--bg);border:1px solid var(--border);box-shadow:0 8px 24px var(--shadow);border-radius:6px;box-sizing:border-box;width:max-content;max-width:min(90vw,520px);max-height:50vh;overflow:auto;overflow-wrap:break-word;padding:8px}
 .hovercard:hover .card{display:block}
-</style>
+.phone{display:none}
+` + phoneCSS + `</style>
 </head><body>
 <script>
 // Keep at most one menu open, and close it with a click elsewhere or Escape
@@ -553,11 +549,15 @@ function dstaskFlash(){
   <a href="/next?html=1" class="{{if eq .Active "next"}}active{{end}}">Next</a>
   <a href="/open?html=1" class="{{if eq .Active "open"}}active{{end}}">Open</a>
   <a href="/active?html=1" class="{{if eq .Active "active"}}active{{end}}">Active</a>
-  <a href="/paused?html=1" class="{{if eq .Active "paused"}}active{{end}}">Paused</a>
-  <a href="/resolved?html=1" class="{{if eq .Active "resolved"}}active{{end}}">Resolved</a>
-  <a href="/tags" class="{{if eq .Active "tags"}}active{{end}}">Tags</a>
-  <a href="/projects" class="{{if eq .Active "projects"}}active{{end}}">Projects</a>
-  <details class="menu"><summary{{with navMore .Active}} class="active">{{.}}{{else}}>More{{end}} ▾</summary><div class="items">
+  <a href="/paused?html=1" class="wide {{if eq .Active "paused"}}active{{end}}">Paused</a>
+  <a href="/resolved?html=1" class="wide {{if eq .Active "resolved"}}active{{end}}">Resolved</a>
+  <a href="/tags" class="wide {{if eq .Active "tags"}}active{{end}}">Tags</a>
+  <a href="/projects" class="wide {{if eq .Active "projects"}}active{{end}}">Projects</a>
+  <details class="menu"><summary class="{{if navMore .Active}}active{{else if navPhone .Active}}active-phone{{end}}">{{with navMore .Active}}{{.}}{{else}}More{{end}} ▾</summary><div class="items">
+    <a href="/paused?html=1" class="phone {{if eq .Active "paused"}}active{{end}}">Paused</a>
+    <a href="/resolved?html=1" class="phone {{if eq .Active "resolved"}}active{{end}}">Resolved</a>
+    <a href="/tags" class="phone {{if eq .Active "tags"}}active{{end}}">Tags</a>
+    <a href="/projects" class="phone {{if eq .Active "projects"}}active{{end}}">Projects</a>
     <a href="/unorganised?html=1" class="{{if eq .Active "unorganised"}}active{{end}}" title="Tasks without tags and project, in any context">Unorganised</a>
     <a href="/templates" class="{{if eq .Active "templates"}}active{{end}}">Templates</a>
     <a href="/context" class="{{if eq .Active "context"}}active{{end}}">Context</a>
@@ -1195,19 +1195,19 @@ func (s *Server) routes() {
 {{if .Templates}}
 <table border="1" cellpadding="4" cellspacing="0">
   <thead><tr>
-    <th style="width:64px;">ID</th>
+    <th style="width:64px;" class="wide">ID</th>
     <th>Summary</th>
-    <th>Project</th>
-    <th>Tags</th>
+    <th class="wide">Project</th>
+    <th class="wide">Tags</th>
     <th style="width:200px;">Actions</th>
   </tr></thead>
   <tbody>
   {{range .Templates}}
     <tr>
-      <td>{{index . "id"}}</td>
-      <td><pre style="margin:0;white-space:pre-wrap;">{{index . "summary"}}</pre></td>
-      <td>{{index . "project"}}</td>
-      <td>{{index . "tags"}}</td>
+      <td class="wide">{{index . "id"}}</td>
+      <td class="text"><pre style="margin:0;white-space:pre-wrap;">{{index . "summary"}}</pre></td>
+      <td class="wide">{{index . "project"}}</td>
+      <td class="wide">{{index . "tags"}}</td>
       <td>
         <form method="get" action="/tasks/new" style="display:inline">
           <input type="hidden" name="template" value="{{index . "id"}}" />
