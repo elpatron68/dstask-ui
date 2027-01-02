@@ -299,11 +299,28 @@ You need Go 1.25 or newer.
 go build -o bin/dstask-web ./cmd/dstask-web
 ```
 
+## Monitoring
+
+`/status` shows without login whether the app works, for programs such as Uptime Kuma:
+
+```json
+{"status":"ok","checks":{"dstask":"ok","tasks":"ok","sync":"ok","sources":"ok"},"checked":"2027-01-01T12:00:00Z"}
+```
+
+| `status` | HTTP status | Meaning |
+|---|---|---|
+| `ok` | 200 | everything works |
+| `degraded` | 200 | the latest sync with the Git remote (`sync`) or with a [source](#sources-issues-and-tasks-of-other-apps) (`sources`) failed; your tasks can still be used |
+| `error` | 503 | dstask cannot be started (`dstask`), or a task repository cannot be read (`tasks`) |
+
+Each check is `ok`, `failed` or `off`. The answer contains no names, addresses or error messages; those are in the log. It is at most 15 seconds old.
+
 ## Endpoints
 
 - `/` home
 - `/help` help page
-- `/healthz` (answers `ok`, without login)
+- `/healthz` (answers `ok` while the app is running, without login)
+- `/status` (state of the app as JSON, without login; see [Monitoring](#monitoring))
 - `/next`, `/open`, `/active`, `/paused`, `/unorganised`, `/resolved` (plaintext)
   - HTML view: `?html=1` (e.g. `/open?html=1`)
   - Filters: `q` (tags, projects, text), `tag` (name of a tag, or `-*` for untagged tasks), `priority` (repeatable), `dueFilterType` with `dueFilterDate` and `dueFilterTo`, `source` (ID of a source, or `none` for tasks that were not imported)

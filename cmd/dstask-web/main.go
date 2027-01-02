@@ -107,6 +107,7 @@ func main() {
 
 	srv := server.NewServerWithConfig(userStore, cfg)
 	srv.ListenAddr = listener.Addr().String()
+	srv.Users = usernames
 	if sessionKey != nil {
 		srv.UseSessionKey(sessionKey)
 	}

@@ -339,3 +339,11 @@ func (r *Runner) GitRemoteHeadBranch(username string) (string, error) {
 	}
 	return "", errors.New("could not determine the default branch of the remote")
 }
+
+// CheckRepo returns an error if the task repository of the user is missing or
+// damaged.
+func (r *Runner) CheckRepo(username string) error {
+	// Without a lock, which could disturb dstask
+	_, err := r.git(username, "--no-optional-locks", "status", "--porcelain", "--untracked-files=no")
+	return err
+}
