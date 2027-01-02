@@ -55,6 +55,7 @@ const helpPage = `<div class="help">
     <tr><td>{{if .Generic}}<a href="{{listURL .Filter}}" title="Show these tasks"><code>{{.Filter}}</code></a>{{else}}<code>{{.Filter}}</code>{{end}}</td><td>{{.Meaning}}</td></tr>{{end}}
   </tbody>
 </table>
+<p>"Tag" shows the tasks with one tag. To combine tags, add more of them to the field, for example <code>+work -waiting</code>.</p>
 <p>If you select several priorities, tasks with any of them are shown. Click a tag or project in a list to add it to the filter.</p>
 
 <h3 id="batch">Several tasks at once</h3>

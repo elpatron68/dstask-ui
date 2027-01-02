@@ -188,6 +188,12 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
   {{with .SortKey}}<input type="hidden" name="sort" value="{{.}}"/>{{end}}
   {{with .SortDir}}<input type="hidden" name="dir" value="{{.}}"/>{{end}}
   <input name="q" value="{{.Q}}" autocomplete="off" aria-label="Filter" placeholder="+tag -tag +team:* project:foo text" title="+tag, -tag, +prefix* (tags starting with prefix), +* (any tag), -* (no tag), project:name, project:&quot;two words&quot;, -project:name, text" style="width:40%" />
+  {{if .Tags}}<label style="margin-left:8px;">Tag:
+    <select name="tag" style="margin-left:4px;max-width:200px;">
+      <option value="">(all)</option>
+      {{range .Tags}}<option value="{{.Name}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
+  </label>{{end}}
   <span style="margin-left:8px;">Priority:
     {{range .Priorities}}<label style="margin-left:4px;"><input type="checkbox" name="priority" value="{{.Name}}" {{if .Selected}}checked{{end}}/>{{.Name}}</label>{{end}}
   </span>
@@ -485,24 +491,20 @@ function batchFields(){
 		pagination["LastURL"] = buildPageURL(totalPages)
 	}
 
-	type option struct {
-		Name, Label string
-		Selected    bool
-	}
-	var dueFilters, priorityOptions, sources []option
+	var dueFilters, priorityOptions, sources []filterOption
 	for _, o := range [][2]string{
 		{"overdue", "overdue (incl. today)"}, {"this-week", "this week"}, {"next-week", "next week"},
 		{"this-month", "this month"}, {"next-month", "next month"}, {"none", "no due date"}, {"any", "any due date"},
 		{"on", "on"}, {"before", "until (inclusive)"}, {"after", "from (inclusive)"}, {"between", "between"},
 	} {
-		dueFilters = append(dueFilters, option{o[0], o[1], q.Get("dueFilterType") == o[0]})
+		dueFilters = append(dueFilters, filterOption{o[0], o[1], q.Get("dueFilterType") == o[0]})
 	}
 	for _, p := range priorities {
-		priorityOptions = append(priorityOptions, option{p, p, slices.Contains(q["priority"], p)})
+		priorityOptions = append(priorityOptions, filterOption{p, p, slices.Contains(q["priority"], p)})
 	}
 	if names := s.sourceNames(username); len(names) > 0 {
 		for _, o := range append(names, [2]string{ownTasks, "not imported"}) {
-			sources = append(sources, option{o[0], o[1], q.Get("source") == o[0]})
+			sources = append(sources, filterOption{o[0], o[1], q.Get("source") == o[0]})
 		}
 	}
 	csrfToken := s.ensureCSRFToken(w, r)
@@ -525,15 +527,22 @@ function batchFields(){
 		_ = t.ExecuteTemplate(w, "results", data)
 		return
 	}
-	if tasks, err := s.openTasks(username); err == nil && r.URL.Path != "/resolved" {
-		var tags, projects []string
+	var tags []string
+	if r.URL.Path == "/resolved" {
+		tags = s.resolvedTags(username, q, rows)
+	} else if tasks, err := s.openTasks(username); err == nil {
+		var projects []string
 		for _, t := range tasks {
 			tags, projects = append(tags, taskTags(t)...), append(projects, str(firstOf(t, "project", "Project")))
 		}
 		slices.Sort(tags)
 		slices.Sort(projects)
 		projects = slices.DeleteFunc(slices.Compact(projects), func(p string) bool { return p == "" })
-		data["BatchTags"], data["BatchProjects"] = slices.Compact(tags), projects
+		tags = slices.Compact(tags)
+		data["BatchTags"], data["BatchProjects"] = tags, projects
+	}
+	if r.URL.Path != "/unorganised" { // shows only tasks without tags
+		data["Tags"] = tagOptions(tags, q.Get("tag"))
 	}
 	data["ShowCmdLog"], data["CmdEntries"], data["MoreURL"], data["CanShowMore"], data["ReturnURL"] = s.footerData(r, username)
 	data["Flash"], data["Context"] = s.getFlash(r), s.activeContext(r, username)

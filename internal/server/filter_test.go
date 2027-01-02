@@ -20,6 +20,10 @@ func TestListFilter(t *testing.T) {
 		// dstask would treat these as command, ID, note separator or context switch
 		{"special words stay local", "q=remove 12 / -- - %2B", nil, []string{"remove", "12", "/", "--", "-", "+"}},
 		{"priorities", "q=P1&priority=P0&priority=P1&priority=--", []string{"P1", "P0"}, nil},
+		{"tag", "q=%2Bwork&tag=home&priority=P1", []string{"+work", "+home", "P1"}, nil},
+		{"tag twice", "q=%2Bwork&tag=work", []string{"+work"}, nil},
+		{"no tags", "tag=-*", []string{"-*"}, nil},
+		{"tag is never another operator", "tag=-work", []string{"+-work"}, nil},
 		{"due typed", "q=due:this-week", []string{"due:this-week"}, nil},
 		{"due period", "dueFilterType=none&dueFilterDate=friday", []string{"due:none"}, nil},
 		{"due before", "dueFilterType=before&dueFilterDate=friday", []string{"due.before:friday"}, nil},
@@ -39,6 +43,48 @@ func TestListFilter(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDstask_TagFilter(t *testing.T) {
+	s, post, run := newDstaskTestServer(t, t.TempDir())
+	h := s.Handler()
+	run("add", "TaskA", "+red", "P0")
+	run("add", "TaskB", "+red", "+blue")
+	run("add", "TaskC")
+	run("add", "TaskD", "+old")
+	post("/tasks/4/done", nil)
+	check := func(path string, want ...string) string {
+		t.Helper()
+		rr := getAsAdmin(h, path)
+		body := rr.Body.String()
+		if got := visibleTasks(body, []string{"TaskA", "TaskB", "TaskC", "TaskD"}); rr.Code != 200 || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: status %d, got %v, want %v", path, rr.Code, got, want)
+		}
+		return body
+	}
+	contains := func(body, part string, want bool) {
+		t.Helper()
+		if strings.Contains(body, part) != want {
+			t.Errorf("%s in the page: %v, want %v", part, !want, want)
+		}
+	}
+	body := check("/open?html=1&tag=red", "TaskA", "TaskB")
+	contains(body, `<option value="red" selected>`, true)
+	contains(body, `<option value="blue" >`, true) // also the tags that the list does not show
+	contains(body, `<option value="old"`, false)
+	check("/open?html=1&tag=red&q=%2Bblue", "TaskB")
+	check("/open?html=1&tag=red&priority=P0", "TaskA")
+	contains(check("/open?html=1&tag=-*", "TaskC"), `<option value="-*" selected>`, true)
+	contains(check("/open?html=1&tag=gone"), `<option value="gone" selected>`, true)
+
+	// Completed tasks have their own tags, filtered or not
+	for _, path := range []string{"/resolved?html=1", "/resolved?html=1&tag=old"} {
+		body = check(path, "TaskD")
+		contains(body, `<option value="old"`, true)
+		contains(body, `<option value="red"`, false)
+	}
+	contains(check("/resolved?html=1&q=nothing"), `<option value="old"`, true)
+	contains(check("/unorganised?html=1", "TaskC"), `name="tag"`, false)
 }
 
 func TestDstask_Filters(t *testing.T) {

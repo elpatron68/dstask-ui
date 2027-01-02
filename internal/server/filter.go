@@ -5,10 +5,15 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // duePeriods are the due filters that need no date.
 var duePeriods = []string{"overdue", "this-week", "next-week", "this-month", "next-month", "none", "any"}
+
+// noTags is the value of the tag filter for tasks without tags. It is an
+// operator of dstask, and thus never the name of a tag.
+const noTags = "-*"
 
 var priorities = []string{"P0", "P1", "P2", "P3"}
 
@@ -25,6 +30,14 @@ func listFilter(q url.Values) (operators, words []string) {
 			operators = append(operators, token)
 		} else if token != "" {
 			words = append(words, token)
+		}
+	}
+	if tag := strings.TrimSpace(q.Get("tag")); tag != "" {
+		if tag != noTags {
+			tag = "+" + tag
+		}
+		if !slices.Contains(operators, tag) {
+			operators = append(operators, tag)
 		}
 	}
 	for _, p := range q["priority"] {
@@ -69,6 +82,55 @@ func dueOperators(q url.Values) []string {
 		}
 	}
 	return ops
+}
+
+// filterOption is an entry of a selection in the filter form.
+type filterOption struct {
+	Name, Label string
+	Selected    bool
+}
+
+// tagOptions returns the entries of the tag filter, or none without tags. The
+// selected tag stays visible even if no task has it anymore.
+func tagOptions(tags []string, selected string) []filterOption {
+	selected = strings.TrimSpace(selected)
+	var options []filterOption
+	if selected != "" && selected != noTags && !slices.Contains(tags, selected) {
+		options = append(options, filterOption{selected, selected, true})
+	}
+	for _, tag := range tags {
+		options = append(options, filterOption{tag, tag, tag == selected})
+	}
+	if len(options) == 0 && selected == "" {
+		return nil
+	}
+	return append(options, filterOption{noTags, "(no tags)", selected == noTags})
+}
+
+// isFiltered reports whether the filter form limits the list.
+func isFiltered(q url.Values) bool {
+	return slices.ContainsFunc([]string{"q", "tag", "priority", "dueFilterType", "source"}, func(name string) bool { return q.Get(name) != "" })
+}
+
+// resolvedTags returns the tags of all resolved tasks. rows are those of the
+// current list, which are sufficient unless it is filtered.
+func (s *Server) resolvedTags(username string, q url.Values, rows []map[string]string) []string {
+	if isFiltered(q) {
+		res := s.runner.Run(username, 5*time.Second, "show-resolved")
+		if resultError(res) != nil {
+			return nil
+		}
+		tasks, _ := decodeTaskArray(res.Stdout)
+		rows = buildRowsFromTasks(tasks, "resolved")
+	}
+	var tags []string
+	for _, row := range rows {
+		if row["tags"] != "" {
+			tags = append(tags, strings.Split(row["tags"], ", ")...)
+		}
+	}
+	slices.Sort(tags)
+	return slices.Compact(tags)
 }
 
 // filterWords keeps the rows whose summary contains all words.
