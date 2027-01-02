@@ -86,6 +86,24 @@ func TestDstask_NewTaskWithMusic(t *testing.T) {
 	}
 }
 
+func TestDstask_CreateAndStart(t *testing.T) {
+	h, post, run := newDstaskServer(t)
+	post("/tasks", url.Values{"summary": {"TaskA"}})
+	form := url.Values{"summary": {"TaskB"}, "music_name": {"Radio"}, "music_url": {"https://example.com/a"}, "start": {"1"}}
+	req := httptest.NewRequest(http.MethodPost, "/tasks", strings.NewReader(form.Encode()))
+	req.SetBasicAuth("admin", "admin")
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	flash, _ := url.QueryUnescape(rr.Header().Get("Set-Cookie"))
+	if !strings.Contains(flash, "__MUSIC_START__Radio|https://example.com/a|id="+uuidOf(t, run, "TaskB")+"|") || !strings.Contains(flash, "Task created and started: TaskB") {
+		t.Errorf("unexpected message: %s", flash)
+	}
+	if got := visibleTasks(getAsAdmin(h, "/active?html=1").Body.String(), []string{"TaskA", "TaskB"}); len(got) != 1 || got[0] != "TaskB" {
+		t.Errorf("active: %v, want only TaskB", got)
+	}
+}
+
 func TestDstask_StationOfRunningTask(t *testing.T) {
 	h, _, run := newDstaskServer(t)
 	run("add", "TaskA")

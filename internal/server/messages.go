@@ -1,10 +1,13 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
+
+	applog "github.com/elpatron68/dstask-ui/internal/log"
 )
 
 // maxMessageTitle limits titles in messages, in characters.
@@ -25,6 +28,47 @@ func withTitle(message, title string) string {
 		title = strings.TrimSpace(string(r[:maxMessageTitle])) + "…"
 	}
 	return message + ": " + title
+}
+
+// taskCreated starts a new task if the form asks for it, and tells the user the
+// result. id is its number, if known. err means that dstask has saved the task,
+// but not committed it.
+func (s *Server) taskCreated(w http.ResponseWriter, r *http.Request, username, id, summary string, err error) {
+	kind, message := "success", withTitle("Task created", summary)
+	problem := func(text string) { kind, message = "warning", "Task created, but "+text }
+	if id != "" && strings.TrimSpace(r.FormValue("music_url")) != "" {
+		musicErr := errors.New("the new task was not found")
+		if uuid := s.taskUUID(username, id); uuid != "" {
+			musicErr = s.saveTaskMusic(username, uuid, r.Form)
+		}
+		if musicErr != nil {
+			applog.Warnf("failed to save music for task %s: %v", id, musicErr)
+			problem("the music station could not be saved")
+		}
+	}
+	if err != nil {
+		problem("the change could not be recorded: " + err.Error())
+	} else if r.FormValue("start") != "" {
+		startErr := errors.New("the new task was not found")
+		if id != "" {
+			startErr = s.runTaskAction(username, "start", id, "")
+		}
+		if startErr == nil {
+			if kind == "success" {
+				message = withTitle("Task created and started", summary)
+			} else {
+				message = strings.Replace(message, "created", "created and started", 1)
+			}
+			s.setFlash(w, kind, withMusicToken(s.musicToken(username, "start", s.musicTasks(username, "start")[id]), message))
+			return
+		}
+		applog.Warnf("starting the new task %s failed: %v", id, startErr)
+		problem("it could not be started: " + startErr.Error())
+	}
+	if id != "" {
+		kind += "#" + id
+	}
+	s.setFlash(w, kind, message)
 }
 
 // actionMessage tells the user what an action has done with a task.

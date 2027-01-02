@@ -98,10 +98,11 @@ The app runs as your user and not as a service of the whole system, because it n
 ## Features
 
 - **Task lists**: next, open, active, paused, resolved and unorganised tasks, with sortable columns, priorities, tags and highlighted overdue tasks
+- **Pages**: select below a list how many tasks a page shows (25 to 500). Each browser remembers its own selection
 - **Actions**: start, stop, complete (also with a closing note), add notes and remove, for one or several tasks at once
 - **Batch edit**: add and remove tags, and set project, priority and due date of all selected tasks
-- **Create and edit**: summary, project, tags, priority, due date and notes (Markdown)
-- **Filters**: by tag (`+tag`, `-tag`, `+team:*`, `-*` for untagged), project, one or more priorities, due date (overdue, this/next week or month, range, no due date) and text. dstask evaluates them, so they behave as on the command line and are combined with the active context. The list shows the matches while you type. With [sources](#sources-issues-and-tasks-of-other-apps), you can also filter by source. Click a tag or project in a list to filter by it
+- **Create and edit**: summary, project, tags, priority, due date and notes (Markdown). A new task can be started at once, without searching for it in the list
+- **Filters**: by tag (`+tag`, `-tag`, `+team:*`, `-*` for untagged), project, one or more priorities, due date (overdue, this/next week or month, range, no due date) and text. dstask evaluates them, so they behave as on the command line and are combined with the active context. You can also select a tag from a menu. The list shows the matches while you type. With [sources](#sources-issues-and-tasks-of-other-apps), you can also filter by source. Click a tag or project in a list to filter by it
 - **Context**: show, set and clear it; an active context is shown above the lists
 - **Templates**: create, edit and delete templates, and create tasks from them
 - **Undo**: roll back the last action with the button in the navigation, or several changes at once on the history page
@@ -305,7 +306,8 @@ go build -o bin/dstask-web ./cmd/dstask-web
 - `/healthz` (answers `ok`, without login)
 - `/next`, `/open`, `/active`, `/paused`, `/unorganised`, `/resolved` (plaintext)
   - HTML view: `?html=1` (e.g. `/open?html=1`)
-  - Filters: `q` (tags, projects, text), `priority` (repeatable), `dueFilterType` with `dueFilterDate` and `dueFilterTo`, `source` (ID of a source, or `none` for tasks that were not imported)
+  - Filters: `q` (tags, projects, text), `tag` (name of a tag, or `-*` for untagged tasks), `priority` (repeatable), `dueFilterType` with `dueFilterDate` and `dueFilterTo`, `source` (ID of a source, or `none` for tasks that were not imported)
+    - pages: `page`, and `per_page` (1 to 500), which overrides the selection in the browser
     - without date: `overdue`, `this-week`, `next-week`, `this-month`, `next-month`, `none`, `any`
     - with date (inclusive): `on`, `before`, `after`, `between`
     - example: `/open?html=1&priority=P0&priority=P1&dueFilterType=this-week`

@@ -39,11 +39,12 @@ const helpPage = `<div class="help">
 
 <h3 id="tasks">Tasks</h3>
 <ul>
-  <li><strong>+ New task</strong> creates a task. Click the summary of a task in a list to open and change it.</li>
+  <li><strong>+ New task</strong> creates a task, and <strong>Create and start</strong> also marks it as active. You can also start or open a new task from the message that appears after creating it. Click the summary of a task in a list to open and change it.</li>
   <li><strong>start</strong> marks a task as active, <strong>stop</strong> pauses it, and <strong>done</strong> completes it. The menu <strong>…</strong> next to them adds notes, opens links, and removes the task.</li>
   <li>The priorities reach from <code>P0</code> (critical) to <code>P3</code> (low). New tasks get <code>P2</code>.</li>
   <li>"Due" accepts a date or words, for example {{range $i, $d := .Due}}{{if $i}}, {{end}}<code>{{$d}}</code>{{end}}.</li>
   <li>Notes can contain Markdown. A task with an open checkbox such as <code>- [ ] call Anna</code> in its notes cannot be completed.</li>
+  <li>Long lists are divided into pages. Select below the list how many <strong>tasks per page</strong> this browser shows.</li>
   <li><a href="/unorganised?html=1">Unorganised</a> shows tasks without tags and project.</li>
 </ul>
 
@@ -55,6 +56,7 @@ const helpPage = `<div class="help">
     <tr><td>{{if .Generic}}<a href="{{listURL .Filter}}" title="Show these tasks"><code>{{.Filter}}</code></a>{{else}}<code>{{.Filter}}</code>{{end}}</td><td>{{.Meaning}}</td></tr>{{end}}
   </tbody>
 </table>
+<p>"Tag" shows the tasks with one tag. To combine tags, add more of them to the field, for example <code>+work -waiting</code>.</p>
 <p>If you select several priorities, tasks with any of them are shown. Click a tag or project in a list to add it to the filter.</p>
 
 <h3 id="batch">Several tasks at once</h3>

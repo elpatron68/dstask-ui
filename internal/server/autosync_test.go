@@ -107,7 +107,7 @@ func TestDstask_AutoSync(t *testing.T) {
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			rr := httptest.NewRecorder()
 			s.Handler().ServeHTTP(rr, req)
-			if flash, _ := url.QueryUnescape(rr.Header().Get("Set-Cookie")); !strings.Contains(flash, "success|Task created") {
+			if flash, _ := url.QueryUnescape(rr.Header().Get("Set-Cookie")); !strings.Contains(flash, "|Task created") {
 				t.Errorf("creating %s during a sync: %s", name, flash)
 			}
 		}(name)

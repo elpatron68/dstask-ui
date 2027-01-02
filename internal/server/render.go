@@ -148,6 +148,37 @@ func (s *Server) renderListHTML(w http.ResponseWriter, r *http.Request, title st
 	})
 }
 
+const defaultPageSize, maxPageSize = 50, 500
+
+// pageSize returns the number of tasks per page: from the address, otherwise
+// as selected in this browser (see setPageSize in the page).
+func pageSize(r *http.Request) int {
+	values := []string{r.URL.Query().Get("per_page")}
+	if c, err := r.Cookie("per_page"); err == nil {
+		values = append(values, c.Value)
+	}
+	for _, v := range values {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= maxPageSize {
+			return n
+		}
+	}
+	return defaultPageSize
+}
+
+// pageSizeOptions returns the sizes to select, including the current one.
+func pageSizeOptions(current int) []filterOption {
+	sizes := []int{25, defaultPageSize, 100, 200, maxPageSize}
+	if !slices.Contains(sizes, current) {
+		sizes = append(sizes, current)
+		slices.Sort(sizes)
+	}
+	var options []filterOption
+	for _, n := range sizes {
+		options = append(options, filterOption{Name: strconv.Itoa(n), Selected: n == current})
+	}
+	return options
+}
+
 // renderExportTable rendert Tasks aus `dstask export` als Tabelle.
 // `rows` erwartet bereits gefilterte/aufbereitete Zeilen.
 func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title string, rows []map[string]string, filterError string) {
@@ -188,6 +219,12 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
   {{with .SortKey}}<input type="hidden" name="sort" value="{{.}}"/>{{end}}
   {{with .SortDir}}<input type="hidden" name="dir" value="{{.}}"/>{{end}}
   <input name="q" value="{{.Q}}" autocomplete="off" aria-label="Filter" placeholder="+tag -tag +team:* project:foo text" title="+tag, -tag, +prefix* (tags starting with prefix), +* (any tag), -* (no tag), project:name, project:&quot;two words&quot;, -project:name, text" style="width:40%" />
+  {{if .Tags}}<label style="margin-left:8px;">Tag:
+    <select name="tag" style="margin-left:4px;max-width:200px;">
+      <option value="">(all)</option>
+      {{range .Tags}}<option value="{{.Name}}" {{if .Selected}}selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
+  </label>{{end}}
   <span style="margin-left:8px;">Priority:
     {{range .Priorities}}<label style="margin-left:4px;"><input type="checkbox" name="priority" value="{{.Name}}" {{if .Selected}}checked{{end}}/>{{.Name}}</label>{{end}}
   </span>
@@ -273,6 +310,11 @@ func (s *Server) renderExportTable(w http.ResponseWriter, r *http.Request, title
   form.addEventListener('input', function(){ stop(); timer = setTimeout(load, 250); });
   form.addEventListener('submit', stop);
 })();
+// This browser remembers the size. The form reloads the list with its filter, from the first page
+function setPageSize(size){
+  document.cookie = 'per_page=' + size + '; Max-Age=31536000; path=/; SameSite=Lax';
+  document.getElementById('filterForm').requestSubmit();
+}
 function askNote(form, label){
   var n = prompt(label);
   if (n === null) { return false; }
@@ -371,6 +413,9 @@ function batchFields(){
 {{if .Pagination}}
 <div style="margin-top:12px;padding:8px;border-top:1px solid var(--border);">
   <span>Showing {{.Pagination.CurrentPage}} of {{.Pagination.TotalPages}} pages ({{.Pagination.TotalRows}} total tasks)</span>
+  <label style="margin-left:8px;">Tasks per page:
+    <select id="pageSize" onchange="setPageSize(this.value)">{{range .PageSizes}}<option {{if .Selected}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+  </label>
   {{if .Pagination.HasPrev}}
     <a href="{{.Pagination.FirstURL}}" style="margin-left:8px;">« First</a>
     <a href="{{.Pagination.PrevURL}}" style="margin-left:4px;">‹ Prev</a>
@@ -386,15 +431,10 @@ function batchFields(){
 	q := r.URL.Query()
 	// Pagination
 	page := 1
-	perPage := 50
+	perPage := pageSize(r)
 	if p := q.Get("page"); p != "" {
 		if pp, err := strconv.Atoi(p); err == nil && pp > 0 {
 			page = pp
-		}
-	}
-	if pp := q.Get("per_page"); pp != "" {
-		if ppp, err := strconv.Atoi(pp); err == nil && ppp > 0 && ppp <= 500 {
-			perPage = ppp
 		}
 	}
 	totalRows := len(rows)
@@ -485,24 +525,20 @@ function batchFields(){
 		pagination["LastURL"] = buildPageURL(totalPages)
 	}
 
-	type option struct {
-		Name, Label string
-		Selected    bool
-	}
-	var dueFilters, priorityOptions, sources []option
+	var dueFilters, priorityOptions, sources []filterOption
 	for _, o := range [][2]string{
 		{"overdue", "overdue (incl. today)"}, {"this-week", "this week"}, {"next-week", "next week"},
 		{"this-month", "this month"}, {"next-month", "next month"}, {"none", "no due date"}, {"any", "any due date"},
 		{"on", "on"}, {"before", "until (inclusive)"}, {"after", "from (inclusive)"}, {"between", "between"},
 	} {
-		dueFilters = append(dueFilters, option{o[0], o[1], q.Get("dueFilterType") == o[0]})
+		dueFilters = append(dueFilters, filterOption{o[0], o[1], q.Get("dueFilterType") == o[0]})
 	}
 	for _, p := range priorities {
-		priorityOptions = append(priorityOptions, option{p, p, slices.Contains(q["priority"], p)})
+		priorityOptions = append(priorityOptions, filterOption{p, p, slices.Contains(q["priority"], p)})
 	}
 	if names := s.sourceNames(username); len(names) > 0 {
 		for _, o := range append(names, [2]string{ownTasks, "not imported"}) {
-			sources = append(sources, option{o[0], o[1], q.Get("source") == o[0]})
+			sources = append(sources, filterOption{o[0], o[1], q.Get("source") == o[0]})
 		}
 	}
 	csrfToken := s.ensureCSRFToken(w, r)
@@ -513,6 +549,7 @@ function batchFields(){
 		"FilterURL":  func(operator string) string { return filterURL(r, operator) },
 		"CSRFToken":  csrfToken,
 		"Pagination": pagination,
+		"PageSizes":  pageSizeOptions(perPage),
 		"Sort": map[string]string{
 			"ID": mk("id"), "Status": mk("status"), "Summary": mk("summary"), "Project": mk("project"), "Priority": mk("priority"), "Due": mk("due"), "Tags": mk("tags"),
 			"Created": mk("created"), "Resolved": mk("resolved"), "Age": mk("age"),
@@ -525,15 +562,22 @@ function batchFields(){
 		_ = t.ExecuteTemplate(w, "results", data)
 		return
 	}
-	if tasks, err := s.openTasks(username); err == nil && r.URL.Path != "/resolved" {
-		var tags, projects []string
+	var tags []string
+	if r.URL.Path == "/resolved" {
+		tags = s.resolvedTags(username, q, rows)
+	} else if tasks, err := s.openTasks(username); err == nil {
+		var projects []string
 		for _, t := range tasks {
 			tags, projects = append(tags, taskTags(t)...), append(projects, str(firstOf(t, "project", "Project")))
 		}
 		slices.Sort(tags)
 		slices.Sort(projects)
 		projects = slices.DeleteFunc(slices.Compact(projects), func(p string) bool { return p == "" })
-		data["BatchTags"], data["BatchProjects"] = slices.Compact(tags), projects
+		tags = slices.Compact(tags)
+		data["BatchTags"], data["BatchProjects"] = tags, projects
+	}
+	if r.URL.Path != "/unorganised" { // shows only tasks without tags
+		data["Tags"] = tagOptions(tags, q.Get("tag"))
 	}
 	data["ShowCmdLog"], data["CmdEntries"], data["MoreURL"], data["CanShowMore"], data["ReturnURL"] = s.footerData(r, username)
 	data["Flash"], data["Context"] = s.getFlash(r), s.activeContext(r, username)
